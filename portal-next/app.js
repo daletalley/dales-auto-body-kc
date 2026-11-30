@@ -833,7 +833,7 @@ function renderHome() {
   const draft = draftGet();
   const summary = [T.length ? plural(T.length, "thing") + (T.length === 1 ? " needs" : " need") + " you" : "Nothing needs you", plural(inShop, "car") + " in the shop"].join(" · ");
   $("main").innerHTML = `
-    <div class="pagehead"><h1 class="large">Today</h1><p class="lede">${esc(K.longFmt ? K.longFmt(K.TODAY) : K.fmt(K.TODAY))} · ${esc(summary)}</p></div>
+    <div class="pagehead"><h1 class="large">Today</h1><p class="lede">${[K.longFmt ? K.longFmt(K.TODAY) : K.fmt(K.TODAY), ...summary.split(" · ")].map(x => `<span class="nowrap">${esc(x)}</span>`).join(" · ")}</p></div>
     <div class="quick">
       <button class="btn primary big" type="button" data-act="new-job">${icon("plus")}Add Job</button>
       <button class="btn big" type="button" data-act="pay-pick">${icon("money")}Add Payment</button>
@@ -947,7 +947,7 @@ function renderJob(id) {
       <button class="row" type="button" data-act="invoice" data-id="${j.id}"><span class="lead">${icon("doc", "icon tint")}<span class="t">View ${kind}</span></span>${chev()}</button>
       ${sendRow ? `<button class="row" type="button" data-act="cust-link" data-id="${j.id}" data-busy="Opening…"><span class="lead">${icon("share", "icon tint")}<span class="t">${sendRow.label}</span></span>${chev()}</button>` : ""}
       ${owes(j) ? `<button class="row" type="button" data-act="remind" data-id="${j.id}"><span class="lead">${icon("message", "icon tint")}<span style="min-width:0"><span class="t">Send Reminder…</span><span class="s" style="display:block">${j.last_reminded_on ? "Last sent " + esc(K.fmt(K.D(j.last_reminded_on))) : "No reminder sent yet"}</span></span></span>${chev()}</button>` : ""}
-      ${c?.phone ? `<a class="row" href="${esc(telHref(c.phone))}"><span class="lead">${icon("phone", "icon tint")}<span class="t">Call ${esc(c.name.split(" ")[0])}</span></span><span class="v selectable">${esc(c.phone)}</span></a>` : ""}
+      ${c?.phone ? `<a class="row" href="${esc(telHref(c.phone))}"><span class="lead">${icon("phone", "icon tint")}<span style="min-width:0"><span class="t">Call ${esc(c.name.split(" ")[0])}</span><span class="s selectable" style="display:block">${esc(c.phone)}</span></span></span>${chev()}</a>` : ""}
       ${lien ? `<a class="row" href="#lien/${lien.id}"><span class="lead">${icon("doc", "icon tint")}<span class="t">Lien Case</span></span>${chev('<span class="chip over">Open</span>')}</a>` : anyLien ? `<a class="row" href="#lien/${anyLien.id}"><span class="lead">${icon("doc", "icon tint")}<span class="t">Lien Case</span></span>${chev('<span class="chip done">Closed</span>')}</a>` : ""}
       ${owes(j) && !lien ? `<button class="row" type="button" data-act="start-lien" data-id="${j.id}"><span class="lead">${icon("doc", "icon tint")}<span class="t">Start Lien Case…</span></span>${chev()}</button>` : ""}
     </div>
@@ -1345,7 +1345,7 @@ function payModal(j) {
     <div class="notice good" id="pfFull" hidden><div class="ni">${icon("checkcircle")}<span>${deposit ? "This covers the full price. The job stays where it is and moves to Paid once the work is done." : "This pays the job in full. It moves to Paid."}</span></div></div>
     <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
   gateSave(() => !!val("pfAmt") && !!method && !!val("pfDate"));
-  const upd = () => { const a = parseMoney(val("pfAmt")); $("pfFull").hidden = !(a >= bal && a > 0); };
+  const upd = () => { const a = parseMoney(val("pfAmt")); $("pfFull").hidden = !(a > 0 && Math.abs(a - bal) < 0.005); };
   $("pfAmt").addEventListener("input", upd);
   $("pfAll").addEventListener("click", () => { $("pfAmt").value = moneyVal(bal); fieldErr("pfAmt", ""); modalDirty = true; upd(); });
   $("modal").querySelectorAll("[data-method]").forEach(b => b.addEventListener("click", () => { method = b.dataset.method; $("pfHowMsg").textContent = ""; modalDirty = true; $("modal").querySelectorAll("[data-method]").forEach(x => x.setAttribute("aria-checked", x === b)); }));
@@ -1436,12 +1436,18 @@ function invoiceHtml(j) {
     <div class="inote">${esc(isEst ? "This estimate is good for 30 days. If hidden damage is found during the repair, the price may change, and the shop will call you first." : balance(j) > 0 ? `Please pay at the shop or call ${a.phone}. Thank you for choosing ${a.name}.` : `Paid in full. Thank you for choosing ${a.name}.`)}</div>
   </div>`;
 }
-const INV_CSS = `body{margin:0;font:.875rem/1.5 "Work Sans",system-ui,-apple-system,Arial,sans-serif;color:#1a1f26}.inv{max-width:7.2in;margin:0 auto;padding:.2in 0;border-top:6px solid #C83802}.ihead{display:flex;justify-content:space-between;gap:16px;padding-top:14px}.ibrand{font:400 1.75rem/1 "Bebas Neue",Impact,sans-serif;letter-spacing:.06em;color:#0f2740}.imeta{text-align:right}.ikind{font:400 1.75rem/1 "Bebas Neue",Impact,sans-serif;letter-spacing:.05em;color:#A32D00}.icols{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:22px 0}.ilbl{font-size:.6875rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#545D69;margin-bottom:2px}table{width:100%;border-collapse:collapse;margin:6px 0 14px}th{text-align:left;font-size:.6875rem;letter-spacing:.1em;text-transform:uppercase;color:#545D69;border-bottom:2px solid #1a1f26;padding:6px 0}td{padding:10px 0;border-bottom:1px solid #e3e6ea;vertical-align:top}.r{text-align:right}.itot{margin-left:auto;width:300px;display:grid;gap:4px}.itot div{display:flex;justify-content:space-between;gap:16px}.idue{border-top:2px solid #1a1f26;padding-top:8px;margin-top:4px;font-size:1.2rem;font-weight:700}.inote{margin-top:22px;color:#4b5563;font-size:.8125rem}@page{margin:.6in}`;
+const INV_CSS = `body{margin:0;font:.875rem/1.5 "Work Sans",system-ui,-apple-system,Arial,sans-serif;color:#1a1f26}.inv{max-width:7.2in;margin:0 auto;padding:.2in 0;border-top:6px solid #C83802}.ihead{display:flex;justify-content:space-between;gap:16px;padding-top:14px}.ibrand{font:400 1.75rem/1 "Bebas Neue",Impact,sans-serif;letter-spacing:.06em;color:#0f2740}.imeta{text-align:right}.ikind{font:400 1.75rem/1 "Bebas Neue",Impact,sans-serif;letter-spacing:.05em;color:#A32D00}.icols{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:22px 0}.ilbl{font-size:.6875rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#545D69;margin-bottom:2px}table{width:100%;border-collapse:collapse;margin:6px 0 14px}th{text-align:left;font-size:.6875rem;letter-spacing:.1em;text-transform:uppercase;color:#545D69;border-bottom:2px solid #1a1f26;padding:6px 0}td{padding:10px 0;border-bottom:1px solid #e3e6ea;vertical-align:top}.r{text-align:right;white-space:nowrap;padding-left:16px}.inv{overflow-wrap:break-word}.itot{margin-left:auto;width:300px;display:grid;gap:4px}.itot div{display:flex;justify-content:space-between;gap:16px}.idue{border-top:2px solid #1a1f26;padding-top:8px;margin-top:4px;font-size:1.2rem;font-weight:700}.inote{margin-top:22px;color:#4b5563;font-size:.8125rem}@page{margin:.6in}`;
 function printHtml(title, body, css, win) {
   const w = win || window.open("", "_blank");
   if (!w) { toast("The print window was blocked. Allow pop-ups for daleskc.com, then try again."); return; }
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><link href="${new URL("fonts/fonts.css", location.href).href}" rel="stylesheet"><style>${css}</style></head><body>${body}</body></html>`);
-  w.document.close(); w.focus(); setTimeout(() => w.print(), 500);
+  { const d = document.createElement("div"); d.innerHTML = body; keepTokens(d); body = d.innerHTML; } // numbers, money and dates stay on one line on paper too
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>@font-face{font-family:"Bebas Neue";src:url("${new URL("fonts/bebas-neue.woff2", location.href).href}") format("woff2");font-display:swap}@font-face{font-family:"Work Sans";src:url("${new URL("fonts/work-sans.woff2", location.href).href}") format("woff2");font-weight:400 700;font-display:swap}.nowrap{white-space:nowrap}${css}</style></head><body>${body}</body></html>`);
+  w.document.close(); w.focus();
+  // print once the brand fonts have loaded, so the heading isn't printed in a fallback font
+  let done = false; const go = () => { if (done) return; done = true; try { w.print(); } catch (e) { /* window closed */ } };
+  const whenFonts = () => { try { (w.document.fonts ? w.document.fonts.ready : Promise.resolve()).then(() => setTimeout(go, 150)); } catch (e) { go(); } };
+  if (w.document.readyState === "complete") whenFonts(); else w.addEventListener("load", whenFonts);
+  setTimeout(go, 3000);
 }
 const LETTER_CSS = `body{font:1rem/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#111;max-width:7in;margin:0.8in auto;white-space:pre-wrap}@page{margin:0.7in}@media print{body{margin:0}}`;
 function printText(title, text) { printHtml(title, esc(text), LETTER_CSS); }
@@ -1605,7 +1611,7 @@ function renderMoney() {
       <div class="bignum">${money(total)}</div><p class="lede">${open.length ? `Owed on ${plural(open.length, "invoice")}${oldest && oldest.key !== "b0" ? `. ${money(oldest.amt)} is ${oldest.label.toLowerCase()} old` : ""}. Oldest first.` : "Every invoice is paid."}</p></div>
     <div class="quick"><button class="btn primary big" type="button" data-act="pay-pick">${icon("plus")}Add Payment</button></div>
     ${total ? `<div class="agebar" role="img" aria-label="Money owed by age: ${esc(sums.filter(b => b.amt).map(b => `${b.label} ${money(b.amt)}`).join(", "))}">${sums.map(b => b.amt ? `<span style="width:${(b.amt / total * 100).toFixed(2)}%;background:${b.color}"></span>` : "").join("")}</div>` : ""}
-    <div class="aging" role="group" aria-label="Show invoices by age">${sums.map(b => `<button class="bucket ${b.key} ${b.n ? "" : "empty0"}" type="button" data-bucket="${arBucket === b.key ? "all" : b.key}" aria-pressed="${arBucket === b.key}" ${b.n ? "" : 'aria-disabled="true"'}><span class="ck">${icon("check")}</span><div class="k"><span class="sw" style="background:${b.color}"></span>${b.label}</div><div class="n num">${money(b.amt)}</div><div class="c">${plural(b.n, "invoice")}</div></button>`).join("")}</div>
+    ${total ? `<div class="aging" role="group" aria-label="Show invoices by age">${sums.map(b => `<button class="bucket ${b.key} ${b.n ? "" : "empty0"}" type="button" data-bucket="${arBucket === b.key ? "all" : b.key}" aria-pressed="${arBucket === b.key}" ${b.n ? "" : 'aria-disabled="true"'}><span class="ck">${icon("check")}</span><div class="k"><span class="sw" style="background:${b.color}"></span>${b.label}</div><div class="n num">${money(b.amt)}</div><div class="c">${plural(b.n, "invoice")}</div></button>`).join("")}</div>` : ""}
     <section class="group" aria-labelledby="owedH"><h2 class="ghead" id="owedH">${arBucket === "all" ? "Who Owes" : `${esc(BUCKETS.find(b => b.key === arBucket).label)} <span class="count">${shown.length}</span>`}${arBucket !== "all" ? ` <button class="linkbtn" type="button" data-bucket="all">Show All ${open.length}</button>` : ""}</h2>
     <div class="list">${shown.length ? shown.map(({ j, age, bal }) => { const c = cust(j.customer_id); const lien = openLien(j.id);
       return `<div class="row" data-href="job/${j.id}"><div style="min-width:0"><a class="t jname" href="#job/${j.id}">${esc(c?.name || "No customer")}</a>
@@ -1629,11 +1635,11 @@ function renderMoney() {
 function renderCustomers() {
   const row = c => {
     const js = S.jobs.filter(j => j.customer_id === c.id); const o = js.filter(owes).reduce((a, j) => a + balance(j), 0);
-    return `<a class="row" href="#customer/${c.id}"><div style="min-width:0"><div class="t">${esc(c.name)}</div><div class="s">${esc([c.phone, c.email].filter(Boolean).join(" · ") || "No phone or email")} · ${plural(js.length, "job")}</div></div>
-      ${chev(o ? `<span class="chip soon num">${money(o)} owed</span>` : "")}</a>`;
+    return `<a class="row" href="#customer/${c.id}"><div style="min-width:0"><div class="t">${esc(c.name)}</div><div class="s">${esc([c.phone, c.email].filter(Boolean).join(" · ") || "No phone or email")} · ${plural(js.length, "job")}</div>${o ? `<div style="margin-top:4px"><span class="chip soon num">${money(o)} owed</span></div>` : ""}</div>
+      ${chev()}</a>`;
   };
   $("main").innerHTML = `
-    <div class="pagehead"><h1 class="large">Customers</h1><p class="lede">${plural(S.customers.length, "customer")}. To find one, tap the magnifying glass.</p></div>
+    <div class="pagehead"><h1 class="large">Customers</h1>${S.customers.length ? `<p class="lede">${plural(S.customers.length, "customer")}. To find one, tap the magnifying glass.</p>` : ""}</div>
     <div class="quick"><button class="btn primary big" data-act="new-customer" type="button">${icon("plus")}Add Customer</button></div>
     ${S.customers.length ? `<div class="list">${S.customers.map(row).join("")}</div>`
     : `<div class="allclear"><div class="ok"><span class="okbig">${icon("people")}</span><span>No customers yet.</span></div><div class="hint">Customers are added for you when you add a job.</div></div>`}`;
@@ -1814,7 +1820,7 @@ function renderLien(id) {
         ${n.key === "notice" && !closed ? `<div class="grid">${lfield(c, "dates.saleDate", "Sale date (prints on the letter)", { suffix: "-n", type: "date", min: K.iso(earliestSale(c, todayISO()) || K.TODAY), nomax: true })}${lfield(c, "saleTime", "Sale time", { suffix: "-n", type: "time" })}</div>
         <div class="hint">If you mail the notice today, the earliest legal sale date is <b>${esc(K.fmt(earliestSale(c, todayISO()) || K.TODAY))}</b>.</div>` : ""}
         ${ui.doc && miss.length ? `<div class="notice bad"><div class="ni">${icon("exclam")}<b>Fill these in before sending letters:</b></div><div class="grid">${miss.map(m => lfield(c, m.path, m.label)).join("")}</div></div>` : ""}
-        <div class="row2">${ui.doc ? `<button class="btn" type="button" data-act="print-doc" data-doc="${ui.doc}">${icon("print")}Print ${esc(docLabel(ui.doc))}</button>` : ""}
+        <div class="row2">${ui.doc ? `<button class="btn" type="button" data-act="print-doc" data-doc="${ui.doc}">${icon("print")}Print ${esc(docLabel(ui.doc).replace(/ \(.*\)$/, ""))}</button>` : ""}
           <button class="btn primary big" type="button" data-act="step-done" data-step="${n.key}">${esc(ui.label)}</button>
           ${ui.skip ? `<button class="btn" type="button" data-act="step-skip" data-step="${n.key}">${esc(ui.skip)}</button>` : ""}</div></div>`
     : `<div class="nextcard good"><div class="title3">Every step is done</div><div class="hint">When the money comes in, add the payment on the job and this case closes on its own. If you're giving up on it, close it below.</div></div>`}
@@ -2050,11 +2056,11 @@ function renderSettings() {
           <div class="list">
             <div class="row"><span class="lead">${icon("person")}<span class="member"><span class="memail">Shop owner${S.isDale ? ` · <span class="selectable">${esc(S.user.email)}</span> (you)` : ""}</span></span></span></div>
             ${S.members.filter(m => m.active).map(m => `<div class="row"><span class="lead">${icon("person")}<span class="member"><span class="memail selectable">${esc(m.email || "Team member")}${m.user_id === S.user.id ? " (you)" : ""}</span>${m.co_owner ? `<span><span class="chip done">Co-owner</span></span>` : ""}</span></span>
-              ${S.isOwner && m.user_id !== S.user.id ? `<div class="acts"><button class="btn sm" type="button" data-act="toggle-coowner" data-id="${m.user_id}">${m.co_owner ? "Remove Co-owner…" : "Make Co-owner…"}</button><button class="btn sm destructive" type="button" data-act="rm-member" data-id="${m.user_id}">Remove…</button></div>` : ""}</div>`).join("")}
+              ${S.isOwner && m.user_id !== S.user.id ? `<div class="acts"><button class="btn sm" type="button" data-act="toggle-coowner" data-id="${m.user_id}">${m.co_owner ? "Remove Co‑owner…" : "Make Co‑owner…"}</button><button class="btn sm destructive" type="button" data-act="rm-member" data-id="${m.user_id}">Remove…</button></div>` : ""}</div>`).join("")}
             ${S.invites.filter(i => i.active).map(i => `<div class="row"><span class="lead">${icon("clock")}<span class="member"><span class="memail selectable">${esc(i.email)}</span><span class="small">Invited. Hasn't signed in yet.</span></span></span>${S.isOwner ? `<div class="acts"><button class="btn sm destructive" type="button" data-act="rm-invite" data-id="${esc(i.email)}">Cancel Invite</button></div>` : ""}</div>`).join("")}
             ${S.isOwner ? r("team", "Add Team Member…", "", "add-member", "", "") : ""}
           </div>
-          <p class="gfoot">People who can sign in and use the portal. Co-owners can also change shop info and the team.</p></section>
+          <p class="gfoot">People who can sign in and use the portal. Co‑owners can also change shop info and the team.</p></section>
         <section class="group" aria-labelledby="stAccH"><h2 class="ghead" id="stAccH">Account</h2>
           <div class="list">${r("key", "Change Password…", "", "change-pw", "", "")}
             <button class="row danger" type="button" data-act="sign-out"><span class="lead">${icon("out")}<span class="t">Sign Out</span></span></button></div></section>
@@ -2066,7 +2072,7 @@ function shopModal() {
   const a = S.account;
   openModal(`<form id="shopForm" novalidate><div style="display:grid;gap:18px"><h2>Shop Info</h2><div class="hint">Printed on every invoice, letter and lien form.</div>
     <div class="field"><label class="req" for="stName">Business name</label><input id="stName" autocomplete="organization" value="${esc(a.name)}"></div>
-    <div class="field"><label class="req" for="stAddr">Address</label><input id="stAddr" autocomplete="street-address" value="${esc(a.address)}"></div>
+    <div class="field"><label class="req" for="stAddr">Address</label><textarea id="stAddr" rows="2" autocomplete="street-address">${esc(a.address)}</textarea></div>
     <div class="field"><label for="stPhone">Phone <span class="opt">(optional)</span></label><input id="stPhone" type="tel" inputmode="tel" autocomplete="tel" value="${esc(a.phone)}"></div>
     <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
   gateSave(() => !!val("stName") && !!val("stAddr"));
@@ -2261,6 +2267,38 @@ document.addEventListener("focusout", e => {
   const t = e.target; if (!currentLien || !t.dataset?.path || !t.closest?.(".notice")) return;
   setTimeout(() => { if (!document.activeElement?.closest?.(".notice")) route(true); }, 700);
 });
+
+// ---- keep phone numbers, money, dates and times on one line; let long emails break only at @ and dots ----
+// Runs on every DOM change (screens, sheets, alerts, toasts), so no template has to remember it. Text nodes only:
+// input values and stored data are never touched, and copied text is unchanged.
+const TOKEN_RX = /[−-]?\$[\d,]+(?:\.\d\d)?|\(\d{3}\) \d{3}-\d{4}|\b\d{3}-\d{3}-\d{4}\b|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? \d{1,2}(?:, \d{4})?\b|\b\d{1,2}:\d\d ?[AP]M\b|[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+const TOKEN_SKIP = "script,style,textarea,input,select,option,svg,.tok,[contenteditable]";
+function keepTokens(root) {
+  if (!root || root.nodeType !== 1 && root.nodeType !== 3) return;
+  const nodes = [];
+  if (root.nodeType === 3) nodes.push(root);
+  else { if (root.closest(TOKEN_SKIP)) return; const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) nodes.push(n); }
+  nodes.forEach(n => {
+    const el = n.parentElement; let tx = n.nodeValue;
+    if (!el || !tx || el.closest(TOKEN_SKIP)) return;
+    // a " · " separator stays with the word before it, so a wrapped line never starts with a dot
+    if (tx.includes(" · ")) { n.nodeValue = tx.replace(/ · /g, "\u00a0· "); tx = n.nodeValue; }
+    if (tx.length < 5) return;
+    TOKEN_RX.lastIndex = 0; if (!TOKEN_RX.test(tx)) return; TOKEN_RX.lastIndex = 0;
+    const frag = document.createDocumentFragment(); let last = 0, m;
+    while ((m = TOKEN_RX.exec(tx))) {
+      if (m.index > last) frag.appendChild(document.createTextNode(tx.slice(last, m.index)));
+      const sp = document.createElement("span");
+      if (m[0].includes("@")) { sp.className = "tok email"; m[0].split(/(?=@)/).forEach((part, i) => { if (i) sp.appendChild(document.createElement("wbr")); sp.appendChild(document.createTextNode(part)); }); }
+      else { sp.className = "tok nowrap"; sp.textContent = m[0]; }
+      frag.appendChild(sp); last = m.index + m[0].length;
+    }
+    if (last < tx.length) frag.appendChild(document.createTextNode(tx.slice(last)));
+    n.replaceWith(frag);
+  });
+}
+new MutationObserver(ms => ms.forEach(m => { if (m.type === "characterData") keepTokens(m.target); else m.addedNodes.forEach(keepTokens); })).observe(document.body, { childList: true, subtree: true, characterData: true });
+keepTokens(document.body);
 
 try { if (localStorage.getItem("dab.big")) document.documentElement.classList.add("big"); } catch (e) { /* private mode */ }
 // ================= start =================

@@ -29,6 +29,7 @@ h1 { font-family: "Bebas Neue", Impact, sans-serif; font-weight: 400; font-size:
 .k { color: var(--muted); flex: none; }
 .v { text-align: right; font-weight: 600; overflow-wrap: anywhere; }
 .nw { white-space: nowrap; }
+h1, h2 { text-wrap: balance; } body { text-wrap: pretty; }
 @media (max-width: 520px) { .row { flex-direction: column; gap: 2px; } .v { text-align: left; } .k { font-size: .875rem; } }
 .total { font-family: "Bebas Neue", Impact, sans-serif; font-size: 2.75rem; line-height: 1; font-variant-numeric: tabular-nums; }
 .photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 8px; }
@@ -40,7 +41,7 @@ h1 { font-family: "Bebas Neue", Impact, sans-serif; font-weight: 400; font-size:
 label { font-size: .875rem; color: var(--stone); font-weight: 600; }
 input { width: 100%; min-height: 50px; border: 1.5px solid rgba(255,255,255,.28); background: rgba(0,0,0,.2); color: var(--cream); border-radius: 10px; padding: 12px; font: inherit; }
 input:focus { border-color: var(--amber); outline: none; box-shadow: 0 0 0 3px rgba(232,191,87,.25); }
-.btn { display: inline-flex; justify-content: center; align-items: center; width: 100%; min-height: 52px; border: 0; border-radius: 999px; padding: 14px 20px; font: inherit; font-weight: 700; font-size: 1.0625rem; cursor: pointer; text-decoration: none; }
+.btn { display: inline-flex; justify-content: center; align-items: center; text-align: center; text-wrap: balance; width: 100%; min-height: 52px; border: 0; border-radius: 999px; padding: 14px 20px; font: inherit; font-weight: 700; font-size: 1.0625rem; cursor: pointer; text-decoration: none; }
 .btn.primary { background: var(--act); color: #fff; }
 .btn.primary:hover { background: var(--act-hover); }
 .btn.line { background: transparent; color: var(--cream); border: 1.5px solid rgba(255,255,255,.35); }
@@ -62,7 +63,7 @@ a { color: var(--amber); }
   <div id="problem" class="card" hidden>
     <b id="problemText"></b>
     <div class="small">Call or text the shop and we'll send you a new link.</div>
-    <a class="btn line" href="tel:+19133716654">Call (913) 371-6654</a>
+    <a class="btn line" href="tel:+19133716654">Call&nbsp;<span class="nw">(913) 371-6654</span></a>
   </div>
   <div id="content" hidden>
     <div style="display:grid;gap:18px">
@@ -76,7 +77,7 @@ a { color: var(--amber); }
         <div class="row" id="claimRow"><span class="k">Insurance</span><span class="v" id="claim"></span></div>
         <div class="row" id="notesRow"><span class="k">Notes</span><span class="v" id="notes"></span></div>
       </div>
-      <div class="card"><div class="k" id="totalLabel">Estimate total</div><div class="total" id="total"></div><div class="small" id="totalNote"></div><a class="jump" id="jump" href="#approveCard" hidden>Ready? Jump to Approve ↓</a><button class="btn line" id="printRc" type="button" hidden>Save or print this receipt</button><div class="small" id="payHow" hidden>Pay at the shop with cash, card or check, Monday to Friday 10am–6pm, or call to pay by card.</div></div>
+      <div class="card"><div class="k" id="totalLabel">Estimate total</div><div class="total" id="total"></div><div class="small" id="totalNote"></div><a class="jump" id="jump" href="#approveCard" hidden>Ready? Jump to Approve ↓</a><button class="btn line" id="printRc" type="button" hidden>Save or Print Receipt</button><div class="small" id="payHow" hidden>Pay at the shop with cash, card or check, Monday to Friday 10am–6pm, or call to pay by card.</div></div>
       <div class="card" id="photoCard" hidden><h2>Estimate pages and photos</h2><div class="small">Tap a photo to see it full size.</div><div class="photos" id="photos"></div></div>
       <form class="card" id="approveCard" hidden novalidate>
         <h2>Ready to go ahead?</h2>
@@ -151,8 +152,18 @@ a { color: var(--amber); }
     else if (isEst) $("noPrice").hidden = false;
     const phone = s.phone || "(913) 371-6654";
     $("contact").textContent = [s.address, "Monday–Friday 10am–6pm"].filter(Boolean).join(" · "); $("contactPhone").textContent = "Phone: " + phone;
-    $("call").href = "tel:" + phone.replace(/[^\d+]/g, ""); $("call").textContent = "Call " + phone;
+    $("call").href = "tel:" + phone.replace(/[^\d+]/g, ""); $("call").textContent = "Call\u00a0" + phone;
     $("loading").hidden = true; $("problem").hidden = true; $("content").hidden = false;
+    keepTokens($("content"));
+  }
+  // keep money, phone numbers and dates on one line (text nodes only)
+  function keepTokens(root) {
+    const rx = /\$[\d,]+(?:\.\d\d)?|\(\d{3}\) \d{3}-\d{4}|\b(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4}\b/g;
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); const ns = []; let n;
+    while ((n = w.nextNode())) if (!n.parentElement.closest(".nw,script,style")) ns.push(n);
+    ns.forEach(n => { const tx = n.nodeValue; rx.lastIndex = 0; if (!rx.test(tx)) return; rx.lastIndex = 0; const f = document.createDocumentFragment(); let last = 0, m;
+      while ((m = rx.exec(tx))) { if (m.index > last) f.append(tx.slice(last, m.index)); const sp = document.createElement("span"); sp.className = "nw"; sp.textContent = m[0]; f.append(sp); last = m.index + m[0].length; }
+      if (last < tx.length) f.append(tx.slice(last)); n.replaceWith(f); });
   }
   $("printRc").addEventListener("click", () => window.print());
   $("approveCard").addEventListener("submit", async e => {
