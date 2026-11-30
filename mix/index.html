@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dale's Auto Body KC | Since 1975</title>
+<meta name="description" content="Family-owned auto body and upholstery shop in Kansas City, KS. Old-school craftsmanship from Dale since 1975.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0f2740">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" as="font" type="font/woff2" href="../fonts/bebas-neue.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="../fonts/work-sans.woff2" crossorigin>
+<style>
+@font-face{font-family:'Bebas Neue';src:url('../fonts/bebas-neue.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'Work Sans';src:url('../fonts/work-sans.woff2') format('woff2');font-weight:100 900;font-display:swap}
+:root{
+  --ink:#0d1c2a; --navy:#0f2740; --card:#13283d; --card2:#183049; --rust:#F54503; --rust-press:#ff5a1f; --amber:#e8bf57; --cream:#f5eee2; --stone:#d8cabc; --muted:#a9b6c6;
+  --line:rgba(255,255,255,.12); --open:#3ddc84; --closed:#ff7a45; --appt:#e8bf57;
+  --r:22px; --max:1120px;
+  --head:'Bebas Neue',Impact,sans-serif; --font:'Work Sans',-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;scroll-padding-top:76px;background:var(--ink)}
+body{margin:0;background:radial-gradient(1200px 600px at 85% -10%,rgba(245,69,3,.10),transparent 60%),var(--ink);color:var(--cream);font:17px/1.55 var(--font);-webkit-font-smoothing:antialiased}
+img{max-width:100%;display:block}
+a{color:var(--amber)}
+h1,h2,h3{margin:0;text-wrap:balance}
+h1,h2{font-family:var(--head);font-weight:400;letter-spacing:.02em;line-height:1.02}
+p{margin:0}
+.wrap{width:min(var(--max),100% - 40px);margin-inline:auto}
+:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.eyebrow{color:var(--amber);text-transform:uppercase;letter-spacing:.22em;font-size:13px;font-weight:600}
+
+/* header: the shop's brand block, pinned and compact */
+.bar{position:sticky;top:0;z-index:20;background:rgba(15,39,64,.88);-webkit-backdrop-filter:saturate(160%) blur(16px);backdrop-filter:saturate(160%) blur(16px);border-bottom:1px solid var(--line)}
+.bar .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:72px}
+.brand{text-decoration:none;color:var(--cream);line-height:1.05}
+.brand .eyebrow{font-size:11px;letter-spacing:.24em}
+.brand-name{font-family:var(--head);font-size:30px;letter-spacing:.12em;display:block}
+.brand-sub{font-size:11px;letter-spacing:.2em;text-transform:uppercase;font-weight:600;color:var(--stone)}
+.bar nav{display:flex;align-items:center;gap:4px}
+.bar nav a.l{color:var(--cream);text-decoration:none;font-weight:600;font-size:15px;padding:12px 14px;border-radius:12px}
+.bar nav a.l:hover{background:rgba(255,255,255,.08)}
+.pill-call{display:inline-flex;align-items:center;gap:8px;background:var(--rust);color:#0c1a29;text-decoration:none;font-weight:700;font-size:15px;padding:0 18px;min-height:44px;border-radius:999px;margin-left:8px}
+.pill-call:hover{background:var(--rust-press)}
+@media (max-width:860px){.bar nav a.l{display:none}}
+@media (max-width:600px){.bar .wrap{min-height:60px}.brand .eyebrow,.brand-sub{display:none}.brand-name{font-size:26px}}
+
+/* buttons */
+.btns{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:56px;padding:0 28px;border-radius:999px;font:700 17px/1 var(--font);text-decoration:none;cursor:pointer;transition:transform .15s ease,background .15s ease}
+.btn:active{transform:scale(.97)}
+.btn svg{width:22px;height:22px;flex:none}
+.btn.call{background:var(--rust);color:#0c1a29;box-shadow:0 10px 30px rgba(245,69,3,.28)}
+.btn.call:hover{background:var(--rust-press)}
+.btn.alt{background:rgba(255,255,255,.04);color:var(--cream);border:1.5px solid rgba(255,255,255,.28)}
+.btn.alt:hover{background:rgba(255,255,255,.1)}
+
+/* status in plain words */
+.status{display:inline-flex;align-items:center;gap:10px;font-weight:600;font-size:16px;padding:9px 18px 9px 14px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid var(--line)}
+.status i{width:10px;height:10px;border-radius:50%;background:var(--muted);flex:none}
+.status.open i{background:var(--open);box-shadow:0 0 0 4px rgba(61,220,132,.2)}
+.status.open b{color:var(--open)}
+.status.closed i{background:var(--closed)}
+.status.closed b{color:var(--closed)}
+.status.appt i{background:var(--appt)}
+.status.appt b{color:var(--appt)}
+.status span{color:var(--stone);font-weight:500}
+
+/* hero: words and buttons left, shop photo right (like the original) */
+.hero{padding:64px 0 40px}
+.hero .grid2{display:grid;grid-template-columns:1.05fr .95fr;gap:48px;align-items:center}
+.hero .eyebrow{margin:0 0 14px}
+.hero h1{font-size:clamp(48px,6.4vw,84px)}
+.hero .lede{font-size:clamp(18px,1.8vw,21px);color:var(--stone);max-width:34ch;margin:16px 0 24px}
+.hero .status{margin-bottom:22px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px}
+.chips span{border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--stone);font-weight:600;font-size:14px;padding:8px 14px;border-radius:12px}
+.hero-photo{border-radius:28px;overflow:hidden;aspect-ratio:741/544;background:var(--card);box-shadow:0 30px 80px rgba(0,0,0,.45);border:1px solid var(--line)}
+.hero-photo img{width:100%;height:100%;object-fit:cover}
+@media (max-width:900px){.hero .grid2{grid-template-columns:1fr;gap:36px}.hero-photo{max-width:680px}}
+@media (max-width:600px){.hero{padding:28px 0 24px}.hero .btns{flex-direction:column;align-items:stretch}.hero-photo{border-radius:20px}.chips span{font-size:13px}}
+
+/* sections */
+section.s{padding:96px 0}
+section.alt{background:rgba(255,255,255,.025);border-block:1px solid rgba(255,255,255,.06)}
+.s-head{margin-bottom:44px;max-width:720px}
+.s-head .eyebrow{margin-bottom:10px;color:var(--amber);font-size:13px}
+.s-head h2{font-size:clamp(38px,5vw,60px)}
+.s-head p{color:var(--stone);font-size:18px;margin-top:12px}
+@media (max-width:600px){section.s{padding:64px 0}.s-head{margin-bottom:28px}}
+
+.grid{display:grid;gap:16px}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:1000px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:760px){.g3{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:560px){.g4{grid-template-columns:minmax(0,1fr)}}
+.tile{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:var(--r);padding:28px}
+.tile .ic{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:rgba(245,69,3,.14);color:var(--rust-press);margin-bottom:18px}
+.tile .ic svg{width:24px;height:24px}
+.tile h3{font-size:20px;font-weight:700;margin-bottom:8px;color:var(--cream)}
+.tile p{color:var(--stone);font-size:16px;line-height:1.5}
+.tile .eyebrow{display:block;font-size:11px;margin-bottom:10px}
+.steps .n{width:40px;height:40px;border-radius:50%;background:var(--amber);color:#0c1a29;font-weight:800;display:grid;place-items:center;margin-bottom:16px}
+
+/* photos */
+.strip{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:max(20px,(100vw - var(--max))/2);padding:4px max(20px,(100vw - var(--max))/2) 12px;scrollbar-width:none}
+.strip::-webkit-scrollbar{display:none}
+.strip figure{margin:0;flex:none;scroll-snap-align:start;height:clamp(300px,40vw,440px);border-radius:var(--r);overflow:hidden;background:var(--card);border:1px solid var(--line)}
+.strip img{height:100%;width:auto}
+.strip-nav{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+.round{width:52px;height:52px;border-radius:50%;border:1.5px solid rgba(255,255,255,.28);background:rgba(255,255,255,.04);color:var(--cream);display:grid;place-items:center;cursor:pointer}
+.round:hover{background:rgba(255,255,255,.12)}
+.round:disabled{opacity:.3;cursor:default}
+.round svg{width:20px;height:20px}
+.hint{color:var(--stone);font-size:15px;margin-top:14px}
+@media (hover:hover) and (pointer:fine){.hint{display:none}}
+@media (hover:none){.strip-nav{display:none}}
+
+/* visit */
+.visit{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media (max-width:860px){.visit{grid-template-columns:minmax(0,1fr)}}
+.visit .tile{padding:32px}
+.tile .big-addr{font-family:var(--head);font-size:clamp(34px,4vw,44px);letter-spacing:.02em;line-height:1.02;margin:8px 0 10px;color:var(--cream)}
+.visit .note{color:var(--stone);margin-bottom:24px}
+.visit .btns{flex-direction:column;align-items:stretch}
+.visit .btn{justify-content:flex-start;padding:12px 22px;flex-wrap:wrap;row-gap:4px;min-height:60px;line-height:1.2}
+.visit .btn .sub{margin-left:auto;font-weight:500;font-size:15px;opacity:.85;overflow-wrap:anywhere}
+@media (max-width:420px){.visit .tile{padding:24px 20px}.visit .btn .sub{margin-left:32px;flex-basis:100%}}
+.hours{width:100%;border-collapse:collapse;margin-top:6px;font-size:17px}
+.hours td{padding:13px 0;border-bottom:1px solid var(--line)}
+.hours tr:last-child td{border-bottom:0}
+.hours td:last-child{text-align:right;color:var(--stone)}
+.hours tr.today td{font-weight:700;color:var(--cream)}
+.hours tr.today td:first-child::after{content:"Today";margin-left:10px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:#0c1a29;background:var(--amber);padding:3px 8px;border-radius:6px;vertical-align:2px}
+.map{border-radius:var(--r);overflow:hidden;min-height:340px;background:var(--card);border:1px solid var(--line);grid-column:1/-1}
+.map iframe{display:block;width:100%;height:100%;min-height:340px;border:0}
+.tile .k2{color:var(--amber);text-transform:uppercase;letter-spacing:.22em;font-size:12px;font-weight:700}
+
+/* footer, like the original */
+footer{padding:56px 0 48px;border-top:1px solid var(--line);background:var(--navy)}
+footer .wrap{display:flex;flex-wrap:wrap;gap:24px;justify-content:space-between;align-items:center}
+footer p{color:var(--stone)}
+footer .eyebrow{margin-bottom:8px}
+footer .login{color:var(--muted);font-size:14px;text-decoration:none;display:inline-flex;align-items:center;min-height:44px}
+footer .login:hover{color:var(--cream)}
+
+/* phones: Call + Directions pinned to the bottom */
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:30;display:none;gap:10px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:rgba(13,28,42,.9);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-top:1px solid var(--line);transform:translateY(110%);transition:transform .3s ease}
+.dock .btn{flex:1;min-height:52px;padding:0 12px}
+.dock.show{transform:none}
+@media (max-width:760px){.dock{display:flex} body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}}
+
+.js .rv{opacity:0;transform:translateY(24px);transition:opacity .7s ease,transform .7s cubic-bezier(.2,.7,.2,1)}
+.js .rv.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.js .rv{opacity:1;transform:none;transition:none}.dock,.btn{transition:none}}
+</style>
+<script>document.documentElement.classList.add('js')</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-phone" viewBox="0 0 24 24"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.2.2 2.4.6 3.6.1.3 0 .7-.2 1l-2.3 2.2Z"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm8 7.2L4.4 6.5H4v.6l8 5 8-5v-.6h-.4L12 11.2Z"/></symbol>
+  <symbol id="i-l" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="i-r" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/></symbol>
+</svg>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="#top"><span class="eyebrow">Family owned since 1975</span><span class="brand-name">DALE'S AUTO BODY</span><span class="brand-sub">Kansas City, KS</span></a>
+    <nav aria-label="Main">
+      <a class="l" href="#services">Services</a>
+      <a class="l" href="#work">Our work</a>
+      <a class="l" href="#visit">Hours &amp; directions</a>
+      <a class="pill-call" href="tel:+19133716654"><svg width="16" height="16"><use href="#i-phone"/></svg>Call</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="wrap grid2">
+      <div>
+        <p class="eyebrow">1310 State Avenue, Kansas City, KS • Est. 1975</p>
+        <h1>Honest auto body care since 1975.</h1>
+        <p class="lede">Dale straightens metal, lays down clean paint, and keeps KC cars moving.</p>
+        <div class="status" data-status role="status"><i></i><b>Weekdays 10 AM – 6 PM</b></div>
+        <div class="btns" data-hero-btns>
+          <a class="btn call" href="tel:+19133716654"><svg><use href="#i-phone"/></svg>Call (913) 371-6654</a>
+          <a class="btn alt" data-directions href="https://www.google.com/maps/dir/?api=1&amp;destination=1310+State+Avenue+Kansas+City+KS+66102" target="_blank" rel="noopener"><svg><use href="#i-pin"/></svg>Get directions</a>
+        </div>
+        <div class="chips"><span>Collision + frame</span><span>Paint + polish</span><span>Upholstery + interiors</span></div>
+      </div>
+      <div class="hero-photo rv"><img src="../images/web/shop.webp" width="741" height="544" alt="Dale's Auto Body shop on State Avenue" fetchpriority="high"></div>
+    </div>
+  </section>
+
+  <section class="s" id="services">
+    <div class="wrap">
+      <div class="s-head rv">
+        <p class="eyebrow">What we fix</p>
+        <h2>Collision, paint, and upholstery done right.</h2>
+        <p>Small shop focus with the tools to handle frame work, booth paint, and interior repair.</p>
+      </div>
+      <div class="grid g4">
+        <article class="tile rv"><div class="ic"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5 17h14M6 17l1.5-5h9L18 17M8 12l1.2-3.5h5.6L16 12M7 17v2M17 17v2"/></svg></div><h3>Collision &amp; frame</h3><p>Structural straightening, panel alignment, weld repair, and rust remediation that keeps you safe.</p></article>
+        <article class="tile rv"><div class="ic"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 4h12v5H4zM16 6.5h3v5h-8V15M10 15h2v5h-2z"/></svg></div><h3>Paint &amp; finish</h3><p>Prep, primer, and booth work with careful color matching and clean tapelines.</p></article>
+        <article class="tile rv"><div class="ic"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M7 4h7a2 2 0 0 1 2 2v8H7zM5 14h14v3H5zM7 17v3M17 17v3"/></svg></div><h3>Upholstery &amp; trim</h3><p>Seat rebuilds, headliners, carpet kits, and dash refreshes stitched clean and tight.</p></article>
+        <article class="tile rv"><div class="ic"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/></svg></div><h3>Insurance-friendly</h3><p>Estimates that speak insurance language without the dealership runaround.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="s alt">
+    <div class="wrap">
+      <div class="s-head rv">
+        <p class="eyebrow">How it works</p>
+        <h2>Three simple steps.</h2>
+        <p>No runaround. Here is exactly what happens.</p>
+      </div>
+      <div class="grid g3 steps">
+        <article class="tile rv"><div class="n">1</div><span class="eyebrow">Owner on site</span><h3>Call or stop by</h3><p>Dale answers the phone. Call ahead if you're towing.</p></article>
+        <article class="tile rv"><div class="n">2</div><span class="eyebrow">Straight talk</span><h3>Dale looks at the car</h3><p>You get a clear estimate in plain language on parts, paint, and timeframes.</p></article>
+        <article class="tile rv"><div class="n">3</div><span class="eyebrow">Quality first</span><h3>Drive away right</h3><p>Panels are inspected under bright light for straight lines and even clear, and Dale signs off every job.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="s" id="work">
+    <div class="wrap">
+      <div class="s-head rv">
+        <p class="eyebrow">Our work</p>
+        <h2>Straight lines. Clean paint.</h2>
+      </div>
+    </div>
+    <div class="strip-wrap rv">
+      <div class="strip" data-strip tabindex="0" role="region" aria-label="Photos of our work, scroll sideways">
+        <figure><img src="../images/web/work-00020.webp" width="480" height="640" loading="lazy" alt="Custom peach paint on a motorcycle fairing and bags"></figure>
+        <figure><img src="../images/web/work-00010.webp" width="640" height="480" loading="lazy" alt="Copper bagger with gold pinstripes, finished and parked outside the shop"></figure>
+        <figure><img src="../images/web/work-00005.webp" width="480" height="640" loading="lazy" alt="Gloss black motorcycle bags with a purple and green custom graphic"></figure>
+        <figure><img src="../images/web/work-00018.webp" width="640" height="480" loading="lazy" alt="Road Glide in custom peach paint with matching fairing and bags"></figure>
+        <figure><img src="../images/web/work-00023.webp" width="640" height="480" loading="lazy" alt="Copper and gold bagger with stretched bags, side view"></figure>
+        <figure><img src="../images/web/work-00025.webp" width="640" height="480" loading="lazy" alt="Bagger in candy copper with gold pinstripe flames and a two-tone seat"></figure>
+        <figure><img src="../images/web/work-00029.webp" width="640" height="480" loading="lazy" alt="Maroon touring motorcycle with a tan seat and chrome trim"></figure>
+        <figure><img src="../images/web/work-00033.webp" width="354" height="640" loading="lazy" alt="Candy blue rear fender with a built-in red LED light strip"></figure>
+        <figure><img src="../images/web/work-00035.webp" width="640" height="480" loading="lazy" alt="Pleated black seat upholstery"></figure>
+        <figure><img src="../images/web/work-00042.webp" width="640" height="480" loading="lazy" alt="Yellow bagger with black pinstripes on the lift in the shop"></figure>
+        <figure><img src="../images/web/work-00051.webp" width="580" height="566" loading="lazy" alt="Red fender with a Chiefs arrowhead graphic"></figure>
+        <figure><img src="../images/web/work-00055.webp" width="640" height="480" loading="lazy" alt="Black bagger with long stretched bags"></figure>
+        <figure><img src="../images/web/work-00057.webp" width="640" height="480" loading="lazy" alt="Black Road Glide with stretched bags and a chrome wheel"></figure>
+        <figure><img src="../images/web/work-00068.webp" width="640" height="480" loading="lazy" alt="Orange and black flamed Road Glide with a big custom front wheel"></figure>
+        <figure><img src="../images/web/work-00074.webp" width="640" height="480" loading="lazy" alt="Chrome engine detail on a black touring motorcycle"></figure>
+      </div>
+      <div class="wrap">
+        <div class="strip-nav">
+          <button class="round" data-prev aria-label="Previous photos"><svg><use href="#i-l"/></svg></button>
+          <button class="round" data-next aria-label="Next photos"><svg><use href="#i-r"/></svg></button>
+        </div>
+        <p class="hint">Swipe sideways to see more →</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="s alt" id="visit">
+    <div class="wrap">
+      <div class="s-head rv">
+        <p class="eyebrow">Hours &amp; directions</p>
+        <h2>Come by the shop.</h2>
+      </div>
+      <div class="visit">
+        <div class="tile rv">
+          <p class="k2">Address</p>
+          <p class="big-addr">1310 State Avenue,<br>Kansas City, KS 66102</p>
+          <p class="note">Pull into the lot off State Avenue and step into the bay. Call ahead if you're towing.</p>
+          <div class="btns">
+            <a class="btn call" href="tel:+19133716654"><svg><use href="#i-phone"/></svg>Call<span class="sub">(913) 371-6654</span></a>
+            <a class="btn alt" data-directions href="https://www.google.com/maps/dir/?api=1&amp;destination=1310+State+Avenue+Kansas+City+KS+66102" target="_blank" rel="noopener"><svg><use href="#i-pin"/></svg>Get directions</a>
+            <a class="btn alt" href="mailto:dalesautobody@gmail.com"><svg><use href="#i-mail"/></svg>Email<span class="sub">dalesautobody@gmail.com</span></a>
+          </div>
+        </div>
+        <div class="tile rv">
+          <p class="k2">Hours</p>
+          <div class="status" data-status style="margin:14px 0 6px"><i></i><b>Weekdays 10 AM – 6 PM</b></div>
+          <table class="hours" data-hours>
+            <caption class="sr">Shop hours, Central time</caption>
+            <tr data-d="1"><td>Monday</td><td>10 AM – 6 PM</td></tr>
+            <tr data-d="2"><td>Tuesday</td><td>10 AM – 6 PM</td></tr>
+            <tr data-d="3"><td>Wednesday</td><td>10 AM – 6 PM</td></tr>
+            <tr data-d="4"><td>Thursday</td><td>10 AM – 6 PM</td></tr>
+            <tr data-d="5"><td>Friday</td><td>10 AM – 6 PM</td></tr>
+            <tr data-d="6"><td>Saturday</td><td>By appointment</td></tr>
+            <tr data-d="0"><td>Sunday</td><td>By appointment</td></tr>
+          </table>
+        </div>
+        <div class="map rv">
+          <iframe title="Map to Dale's Auto Body" src="https://www.google.com/maps?q=1310+State+Avenue+Kansas+City+KS+66102&amp;output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>
+      <p class="eyebrow">Thank you, Kansas City</p>
+      <p>Independent since 1975—serving neighbors who keep us busy.</p>
+      <a class="login" href="../portal/">Shop login</a>
+    </div>
+    <div class="btns">
+      <a class="btn call" href="tel:+19133716654"><svg><use href="#i-phone"/></svg>Call (913) 371-6654</a>
+      <a class="btn alt" href="mailto:dalesautobody@gmail.com"><svg><use href="#i-mail"/></svg>Email the shop</a>
+    </div>
+  </div>
+</footer>
+
+<div class="dock" data-dock aria-hidden="true">
+  <a class="btn call" href="tel:+19133716654" tabindex="-1"><svg><use href="#i-phone"/></svg>Call</a>
+  <a class="btn alt" data-directions href="https://www.google.com/maps/dir/?api=1&amp;destination=1310+State+Avenue+Kansas+City+KS+66102" target="_blank" rel="noopener" tabindex="-1"><svg><use href="#i-pin"/></svg>Directions</a>
+</div>
+
+<script>
+(() => {
+  // Apple devices open Apple Maps; everyone else gets Google Maps
+  if (/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)) {
+    document.querySelectorAll('[data-directions]').forEach(a => a.href = 'https://maps.apple.com/?daddr=1310+State+Avenue,+Kansas+City,+KS+66102');
+  }
+
+  // open / closed, always in Kansas City time, in plain words
+  const days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  function status() {
+    const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'short', hour: 'numeric', minute: 'numeric', hour12: false }).formatToParts(new Date());
+    const g = t => p.find(x => x.type === t)?.value;
+    const d = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(g('weekday'));
+    const m = (+g('hour') % 24) * 60 + +g('minute');
+    const weekday = d >= 1 && d <= 5;
+    let cls, main, sub;
+    if (weekday && m >= 600 && m < 1080) { cls = 'open'; main = 'Open now'; sub = 'Closes at 6 PM'; }
+    else if (weekday && m < 600) { cls = 'closed'; main = 'Closed'; sub = 'Opens today at 10 AM'; }
+    else if (d >= 1 && d <= 4) { cls = 'closed'; main = 'Closed'; sub = 'Opens tomorrow at 10 AM'; }
+    else if (d === 5) { cls = 'closed'; main = 'Closed'; sub = 'Opens Monday at 10 AM'; }
+    else { cls = 'appt'; main = 'Weekends by appointment'; sub = 'Call to set a time'; }
+    document.querySelectorAll('[data-status]').forEach(el => {
+      el.className = 'status ' + cls;
+      el.innerHTML = `<i></i><b>${main}</b><span>· ${sub}</span>`;
+    });
+    document.querySelectorAll('[data-hours] tr').forEach(tr => tr.classList.toggle('today', +tr.dataset.d === d));
+  }
+  status();
+  setInterval(status, 30000);
+
+  // photo strip arrows (computers); phones just swipe
+  const strip = document.querySelector('[data-strip]');
+  const prev = document.querySelector('[data-prev]'), next = document.querySelector('[data-next]');
+  const step = () => Math.max(strip.clientWidth * 0.8, 300);
+  prev.addEventListener('click', () => strip.scrollBy({ left: -step(), behavior: 'smooth' }));
+  next.addEventListener('click', () => strip.scrollBy({ left: step(), behavior: 'smooth' }));
+  const ends = () => { prev.disabled = strip.scrollLeft < 8; next.disabled = strip.scrollLeft + strip.clientWidth > strip.scrollWidth - 8; };
+  strip.addEventListener('scroll', ends, { passive: true }); addEventListener('resize', ends); ends();
+  strip.addEventListener('keydown', e => { if (e.key === 'ArrowRight') next.click(); if (e.key === 'ArrowLeft') prev.click(); });
+
+  // phones: Call + Directions stay at the bottom once the top buttons scroll away
+  const dock = document.querySelector('[data-dock]');
+  const heroBtns = document.querySelector('[data-hero-btns]');
+  const visit = document.querySelector('#visit .btns');
+  let heroGone = false, visitShown = false;
+  const upd = () => { const on = heroGone && !visitShown; dock.classList.toggle('show', on); dock.setAttribute('aria-hidden', !on); dock.querySelectorAll('a').forEach(a => a.tabIndex = on ? 0 : -1); };
+  new IntersectionObserver(([e]) => { heroGone = !e.isIntersecting && e.boundingClientRect.top < 0; upd(); }).observe(heroBtns);
+  new IntersectionObserver(([e]) => { visitShown = e.isIntersecting; upd(); }).observe(visit);
+
+  // gentle fade-in as things come into view
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
+  document.querySelectorAll('.rv').forEach(el => io.observe(el));
+})();
+</script>
+</body>
+</html>
