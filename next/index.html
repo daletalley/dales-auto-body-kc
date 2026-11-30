@@ -96,15 +96,15 @@ svg.i{width:1.25em;height:1.25em;flex:none}
 .bar .wrap{display:flex;align-items:center;flex-wrap:wrap;gap:12px;min-height:3.75rem;padding-block:6px}
 .brand{color:var(--label);text-decoration:none;line-height:1.05;margin-right:auto;min-height:44px;display:flex;flex-direction:column;justify-content:center}
 .brand:active{opacity:.6}
-.brand-name{font-family:var(--head);font-size:max(28px,1.75rem);letter-spacing:.1em}
-.brand-sub{font-size:max(11px,min(var(--t-caption),16px));letter-spacing:.14em;text-transform:uppercase;font-weight:600;color:var(--label-2)}
+.brand-name{font-family:var(--head);font-size:28px;letter-spacing:.1em;white-space:nowrap} /* the top bar stays fixed size (2.3.9) */
+.brand-sub{font-size:13px;white-space:nowrap;letter-spacing:.14em;text-transform:uppercase;font-weight:600;color:var(--label-2)}
 .links{display:flex;gap:12px}
 .links a{color:var(--label);text-decoration:none;font-weight:500;font-size:var(--t-subhead);padding:0 14px;min-height:44px;display:inline-flex;align-items:center;border-radius:12px}
 .links a:hover{background:var(--accent-soft)}
 .links a:active{opacity:.6}
-.callpill{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;min-width:44px;padding:0 18px;border-radius:999px;background:transparent;box-shadow:inset 0 0 0 2px var(--ring);color:var(--label);font-weight:600;font-size:var(--t-subhead);text-decoration:none}
+.callpill{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;min-width:44px;padding:0 18px;border-radius:999px;background:transparent;box-shadow:inset 0 0 0 2px var(--ring);color:var(--label);font-weight:600;font-size:15px;text-decoration:none}
 .callpill:active{opacity:.6}
-.menubtn{flex:none;display:none;width:44px;height:44px;border-radius:50%;border:0;background:transparent;color:var(--label);cursor:pointer;place-items:center}
+.menubtn{flex:none;display:none;width:44px;height:44px;font-size:17px;border-radius:50%;border:0;background:transparent;color:var(--label);cursor:pointer;place-items:center}
 .menubtn:active{opacity:.6}
 .menu{position:absolute;right:var(--gut);top:calc(100% + 8px);min-width:15rem;background:var(--bg-2);border:1px solid var(--sep);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.18);padding:6px;display:grid}
 .menu[hidden]{display:none}
@@ -113,11 +113,13 @@ svg.i{width:1.25em;height:1.25em;flex:none}
 .menu a:not(:last-child){border-bottom-left-radius:0;border-bottom-right-radius:0}
 .menu a:active{background:var(--accent-soft)}
 @media (max-width:52rem){.links{display:none}.menubtn{display:grid}}
-@media (max-width:30rem){.brand-sub{display:none}.brand-name{letter-spacing:.05em}}
+@media (max-width:30rem){.brand-sub{display:none}.brand-name{letter-spacing:.05em}.bar .wrap{column-gap:8px}}
 @media (max-width:25rem){.callpill{padding:0}.callpill .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
 
 /* ---------- buttons (2.6) ---------- */
-.btns{display:flex;flex-wrap:wrap;gap:12px}
+.btns{display:flex;flex-wrap:wrap;gap:12px;container-type:inline-size}
+/* very large text on the smallest phones: drop button icons so labels never overflow */
+@container (max-width:15em){.btns .btn svg{display:none}.btns .btn{padding-inline:.5rem}}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:3.5rem;padding:.5rem 1.75rem;border-radius:999px;font:600 var(--t-body)/1.15 var(--font);text-decoration:none;cursor:pointer;border:0;transition:background .15s ease,opacity .15s ease;text-align:center}
 .btn:active{opacity:.7}
 .nw{white-space:nowrap}
@@ -192,7 +194,7 @@ section.alt{background:var(--bg-3)}
 .strip::-webkit-scrollbar{display:none}
 .strip figure{margin:0;flex:none;scroll-snap-align:start;height:clamp(18rem,40vw,27.5rem);border-radius:var(--r);overflow:hidden;background:var(--bg-2);border:1px solid var(--sep)}
 .strip img{height:100%;width:auto}
-.strip-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:1rem}
+.strip-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-top:1rem}
 .strip-foot p{color:var(--label-2);font-size:var(--t-subhead)}
 .h-mouse{display:none}
 @media (hover:hover) and (pointer:fine){.h-touch{display:none}.h-mouse{display:inline}}
@@ -210,7 +212,7 @@ section.alt{background:var(--bg-3)}
 .card .phone{font-size:var(--t-body);color:var(--label-2);margin-bottom:.9rem}
 .card .note{margin-bottom:1.5rem}
 .visit .btns{flex-direction:column;align-items:stretch}
-@media (max-width:26rem){.card{padding:1.5rem 1.25rem}}
+@media (max-width:26rem){.card{padding:1.5rem 1rem}.visit .btn,.hero .btn{padding-inline:.75rem}}
 .hours{width:100%;border-collapse:collapse;margin-top:.5rem}
 .hours th,.hours td{padding:.8rem 0;border-bottom:1px solid var(--sep);text-align:left;font-weight:400}
 .hours tr:last-child th,.hours tr:last-child td{border-bottom:0}
@@ -232,7 +234,7 @@ footer a:active{opacity:.6}
 
 /* ---------- phones: Call + Directions pinned at the bottom (control layer) ---------- */
 .dock{position:fixed;left:0;right:0;bottom:0;z-index:30;display:none;gap:12px;padding:10px var(--gut) calc(10px + env(safe-area-inset-bottom));background:var(--bar);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top:1px solid var(--sep);transform:translateY(110%);transition:transform .25s ease-out;visibility:hidden}
-.dock .btn{flex:1;min-height:3.25rem;padding:.25rem 12px}
+.dock .btn{flex:1;min-height:3.25rem;padding:.25rem 12px;white-space:nowrap;font-size:17px} /* bottom bar is chrome: fixed size like a tab bar (2.3.9) */
 .dock.show{transform:none;visibility:visible}
 @media (max-width:47rem){.dock{display:flex}body{padding-bottom:calc(5rem + env(safe-area-inset-bottom))}}
 
@@ -279,7 +281,7 @@ footer a:active{opacity:.6}
         <p class="status" data-status><i aria-hidden="true"></i><b>Open weekdays 10 AM – 6 PM</b></p>
         <p class="weekhours">Mon–Fri 10 AM – 6 PM · Sat–Sun by appointment</p>
         <div class="btns" data-hero-btns>
-          <a class="btn primary" href="tel:+19133716654"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg>Call <span class="nw">(913) 371-6654</span></a>
+          <a class="btn primary" href="tel:+19133716654"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg><span>Call <span class="nw">(913) 371-6654</span></span></a>
           <a class="btn secondary" data-directions href="https://www.google.com/maps/dir/?api=1&amp;destination=1310+State+Avenue+Kansas+City+KS+66102" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-pin"/></svg>Get Directions</a>
         </div>
         <p class="chips">Collision and frame, paint and polish, upholstery and interiors.</p>
@@ -401,7 +403,7 @@ footer a:active{opacity:.6}
 
 <div class="dock" data-dock aria-label="Quick actions" role="region">
   <a class="btn primary" href="tel:+19133716654"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg>Call</a>
-  <a class="btn secondary" data-directions href="https://www.google.com/maps/dir/?api=1&amp;destination=1310+State+Avenue+Kansas+City+KS+66102" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-pin"/></svg>Get Directions</a>
+  <a class="btn secondary" data-directions href="https://www.google.com/maps/dir/?api=1&amp;destination=1310+State+Avenue+Kansas+City+KS+66102" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-pin"/></svg>Directions</a>
 </div>
 
 <script>
