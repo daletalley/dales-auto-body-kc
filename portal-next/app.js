@@ -1,0 +1,2278 @@
+// Dale's Auto Body: shop portal. Guided workflow: every screen shows the one next thing to do.
+// Design rules: /DESIGN-STANDARDS.md (Apple HIG for the web).
+(() => {
+"use strict";
+const SB_URL = "https://uwhtxhxetjbkngjypkcx.supabase.co";
+const SB_KEY = "sb_publishable_aGD67KSXQybtbagP_DJfDQ_7TaFb4gI"; // public key; every row is protected by row-level security
+// every server call gives up after 45 seconds, so a hung connection can't freeze the app
+const fetchT = (url, opts = {}) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), /\/storage\/v1\/object/.test(String(url)) ? 180000 : 45000); if (opts.signal) opts.signal.addEventListener("abort", () => c.abort()); return fetch(url, { ...opts, signal: c.signal }).finally(() => clearTimeout(t)); };
+const sb = window.supabase.createClient(SB_URL, SB_KEY, { global: { fetch: fetchT } });
+const K = window.KS;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const get = (o, p) => p.split(".").reduce((a, k) => a == null ? a : a[k], o);
+const setp = (o, p, v) => { const ks = p.split("."); let a = o; ks.slice(0, -1).forEach(k => { a[k] = a[k] || {}; a = a[k]; }); a[ks.at(-1)] = v; };
+const money = n => K.money(n) || "$0.00";
+const todayISO = () => K.iso(K.TODAY);
+const daysSince = iso => { const d = K.D(iso); return d ? Math.round((K.TODAY - d) / 864e5) : null; };
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+// ================= validation =================
+function parseMoney(v) {
+  const s = String(v ?? "").replace(/[$,\s]/g, "");
+  if (s === "") return null;
+  if (!/^(\d+|\d{1,3}(,\d{3})+)?(\.\d{1,2})?$/.test(String(v ?? "").trim().replace(/^\$/, "").replace(/\s/g, "")) || !/\d/.test(s)) return NaN;
+  return Math.round(parseFloat(s) * 100) / 100;
+}
+function fmtPhone(v) {
+  const d = String(v || "").replace(/\D/g, ""); const t = d.length === 11 && d[0] === "1" ? d.slice(1) : d;
+  return t.length === 10 ? `(${t.slice(0, 3)}) ${t.slice(3, 6)}-${t.slice(6)}` : String(v || "").trim();
+}
+const phoneOk = v => { if (!v) return true; const d = v.replace(/\D/g, ""); return d.length === 10 || (d.length === 11 && d[0] === "1"); };
+const emailOk = v => !v || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
+function vinCheck(raw) {
+  const s = String(raw || "").toUpperCase().replace(/[\s-]/g, "");
+  if (!s) return { ok: true, value: "" };
+  if (!/^[A-Z0-9]+$/.test(s)) return { ok: false, msg: "Use only letters and numbers in the VIN." };
+  if (/[IOQ]/.test(s) && s.length === 17) return { ok: false, msg: "VINs never use the letters I, O or Q. Check for a 1, 0 or 9." };
+  if (s.length !== 17) return { ok: true, value: s, warn: `That's ${s.length} characters. Cars and trucks from 1981 on have 17. Fine for older cars or equipment serials.` };
+  const map = { A: 1, B: 2, C: 3, D: 4, E: 5, F: 6, G: 7, H: 8, J: 1, K: 2, L: 3, M: 4, N: 5, P: 7, R: 9, S: 2, T: 3, U: 4, V: 5, W: 6, X: 7, Y: 8, Z: 9 };
+  const wt = [8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2];
+  let sum = 0; for (let i = 0; i < 17; i++) { const ch = s[i]; sum += (/\d/.test(ch) ? +ch : map[ch]) * wt[i]; }
+  const cd = sum % 11 === 10 ? "X" : String(sum % 11);
+  if (s[8] !== cd) return { ok: true, value: s, warn: "The VIN's check digit doesn't add up, so one character may be off. Compare it to the title or the dash plate." };
+  return { ok: true, value: s };
+}
+function friendly(e) {
+  const m = String(e?.message || e || "");
+  if (/Failed to fetch|NetworkError|network|load failed|abort/i.test(m)) return "No internet connection, so nothing was saved. Check Wi-Fi or cell signal and try again.";
+  if (/JWT|expired|not authenticated|401/i.test(m)) return "You've been signed out. Sign in again, then redo that step.";
+  if (/row-level security|permission/i.test(m)) return "Your account can't change that. Ask Dale to make you a co-owner.";
+  if (/negative/i.test(m)) return "Amounts can't be negative. Enter 0 or more.";
+  if (/future/i.test(m)) return "That date is in the future. Use today or an earlier date.";
+  return m ? `Unable to save: ${m}. Try again.` : "Unable to finish that. Try again.";
+}
+
+// ================= ui helpers =================
+// One icon set: 24px grid, 1.9 stroke, round caps. Filled variants are used only for the selected tab.
+const ICONS = {
+  home: '<path d="M3.5 11.2 12 3.8l8.5 7.4"/><path d="M5.5 9.8V20h4.8v-5.6h3.4V20h4.8V9.8"/>',
+  car: '<path d="M3 16.5v-4l1.9-4.7A2 2 0 0 1 6.8 6.5h10.4a2 2 0 0 1 1.9 1.3l1.9 4.7v4"/><path d="M3 12.5h18"/><path d="M3 16.5h18"/><circle cx="7.5" cy="17.5" r="1.8"/><circle cx="16.5" cy="17.5" r="1.8"/>',
+  money: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/>',
+  people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.3c3 .3 5.5 2.6 5.5 5.7"/>',
+  person: '<circle cx="12" cy="8" r="3.6"/><path d="M5 20.5c0-3.9 3.1-7 7-7s7 3.1 7 7"/>',
+  doc: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M10 13h6M10 17h6"/>',
+  gear: '',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.6v.6"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  xcircle: '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
+  camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="M21 16l-5-5-9 8"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  checkcircle: '<circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.8 2.8L16.3 9.5"/>',
+  phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>',
+  message: '<path d="M4 5h16v11H9l-5 4z"/>',
+  mail: '<rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/>',
+  print: '<path d="M7 9V3.5h10V9"/><rect x="3.5" y="9" width="17" height="8" rx="2"/><path d="M7 14h10v6.5H7z"/>',
+  share: '<path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5v9h14v-9h-1"/>',
+  out: '<path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4M6 12h10"/>',
+  calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  back: '<path d="M15 4.5 7.5 12l7.5 7.5"/>',
+  chev: '<path d="M9 5l7 7-7 7"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  pencil: '<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  exclam: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><circle cx="12" cy="16.5" r=".7" fill="currentColor"/>',
+  warn: '<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".7" fill="currentColor"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  offline: '<path d="M3 3l18 18"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M5 12.8a10 10 0 0 1 4.3-2.4M19 12.8a10 10 0 0 0-3-2"/><path d="M2 9.3a14.5 14.5 0 0 1 4.6-2.9M22 9.3A14.5 14.5 0 0 0 11 6"/><circle cx="12" cy="19.5" r=".8" fill="currentColor"/>',
+  upload: '<path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M5 20h14"/>',
+  text: '<path d="M3 19L8.5 5h1L15 19M5.2 14h7.6"/><path d="M15.5 19l3-7.5h.6l3 7.5M16.6 16.8h4.4"/>',
+  download: '<path d="M12 4v12"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  qr: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2"/>',
+  team: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>',
+  building: '<path d="M4 21V5l8-2v18M12 8h8v13"/><path d="M7 8h2M7 12h2M7 16h2M15 12h2M15 16h2"/>'
+};
+// gear outline and filled share one path
+const GEAR = (() => { const N = 8, R1 = 9.6, R2 = 7.4, w1 = 0.2, w2 = 0.34; const p = []; for (let i = 0; i < N; i++) { const a = i * 2 * Math.PI / N; [[R2, a - w2], [R1, a - w1], [R1, a + w1], [R2, a + w2]].forEach(([r, t]) => p.push(`${(12 + r * Math.sin(t)).toFixed(2)} ${(12 - r * Math.cos(t)).toFixed(2)}`)); } return "M" + p.join("L") + "Z"; })();
+ICONS.gear = `<path d="${GEAR}"/><circle cx="12" cy="12" r="3"/>`;
+const FILLED = {
+  home: '<path d="M12 3.1 2.7 11.2a1 1 0 0 0 1.3 1.5l.9-.8V20a1 1 0 0 0 1 1h4.4v-6.2h3.4V21H18a1 1 0 0 0 1-1v-8.1l.9.8a1 1 0 0 0 1.3-1.5Z"/>',
+  car: '<path d="M4.4 7.5A2.6 2.6 0 0 1 6.8 5.8h10.4a2.6 2.6 0 0 1 2.4 1.7l1.8 4.6c.4.2.6.6.6 1.1V16a1 1 0 0 1-1 1h-1.1a2.9 2.9 0 0 0-5.8 0H9.9a2.9 2.9 0 0 0-5.8 0H3a1 1 0 0 1-1-1v-2.8c0-.5.2-.9.6-1.1Zm2.1 4.3h11L16.2 8a.8.8 0 0 0-.7-.5h-7a.8.8 0 0 0-.7.5Z"/><circle cx="7" cy="17.6" r="2.1"/><circle cx="17" cy="17.6" r="2.1"/>',
+  money: '<path fill-rule="evenodd" d="M4.5 5.5h15a2.5 2.5 0 0 1 2.5 2.5v8a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 16V8a2.5 2.5 0 0 1 2.5-2.5Zm7.5 3.4a3.1 3.1 0 1 0 0 6.2 3.1 3.1 0 0 0 0-6.2Z"/>',
+  people: '<circle cx="9" cy="7.8" r="3.5"/><path d="M2.5 19.6c0-3.7 2.9-6.5 6.5-6.5s6.5 2.8 6.5 6.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1Z"/><circle cx="17.2" cy="8.8" r="2.7"/><path d="M16.6 13.3c2.9.2 4.9 2.6 4.9 5.6a1 1 0 0 1-1 1h-3.4c.1-.5.1-.9.1-1.4 0-2-.2-3.7-.6-5.2Z"/>',
+  gear: `<path fill-rule="evenodd" d="${GEAR}M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Z"/>`
+};
+const icon = (n, cls = "icon") => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ""}</svg>`;
+const iconFill = (n, cls = "icon") => `<svg class="${cls}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${FILLED[n] || ""}</svg>`;
+function fillIcons(root) { (root || document).querySelectorAll("[data-icon]").forEach(el => { el.outerHTML = icon(el.dataset.icon); }); }
+const chev = (txt = "") => `<span class="chev">${txt}</span>`;
+// money input: shows $, opens the decimal keypad, rejects letters, formats as 1,234.56 when you leave it
+const moneyVal = v => (v === "" || v == null || !(+v || +v === 0)) ? "" : (+v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const moneyInput = (id, v = "", extra = "") => `<div class="money"><input id="${id}" inputmode="decimal" autocomplete="off" data-money value="${esc(moneyVal(v))}" placeholder="0.00" ${extra}></div>`;
+document.addEventListener("beforeinput", e => { if (e.target.matches?.("input[data-money]") && e.inputType === "insertText" && e.data && /[^\d.,]/.test(e.data)) e.preventDefault(); });
+document.addEventListener("focusout", e => {
+  const t = e.target; if (!t.matches) return;
+  if (t.matches("input[data-money]")) { const n = parseMoney(t.value); if (n != null && !Number.isNaN(n)) t.value = moneyVal(n); }
+  if (t.matches("input[type=email]") && t.id && t.closest(".field") && t.id !== "authEmail") { const v = t.value.trim(); fieldErr(t.id, v && !emailOk(v) ? "Enter a full email address, like name@example.com." : ""); }
+});
+
+// ---- status bar for confirmations and Undo: stays until your next tap or until you dismiss it ----
+let toastAt = 0;
+function toast(text, action, opts = {}) {
+  const el = $("toast");
+  el.innerHTML = (opts.ok ? `<span class="ok">${icon("check")}</span>` : "") + `<span class="tx">${esc(text)}</span>` + (action ? `<button class="linkbtn" type="button" id="toastAct">${esc(action.label)}</button>` : "") + `<button class="iconbtn" type="button" id="toastX" aria-label="Dismiss">${icon("close")}</button>`;
+  el.hidden = false; toastAt = Date.now();
+  document.documentElement.style.setProperty("--toast-h", (el.offsetHeight + 12) + "px");
+  if (action) $("toastAct").onclick = () => { hideToast(); action.run(); };
+  $("toastX").onclick = hideToast;
+}
+function hideToast() { $("toast").hidden = true; $("toast").innerHTML = ""; document.documentElement.style.setProperty("--toast-h", "0px"); }
+document.addEventListener("click", e => { if ($("toast").hidden || e.target.closest("#toast") || Date.now() - toastAt < 400) return; hideToast(); }, true);
+
+// a button that does slow work shows a spinner and "Saving…" (or its data-busy text) and can't be tapped twice
+async function busy(btn, fn) {
+  if (btn && (btn.disabled || btn.dataset.busyOn)) return;
+  const old = btn ? btn.innerHTML : ""; const label = btn?.dataset.busy || "Saving…";
+  if (btn) { btn.disabled = true; btn.dataset.busyOn = "1"; btn.setAttribute("aria-busy", "true"); btn.innerHTML = `<span class="spin" aria-hidden="true"></span>${esc(label)}`; }
+  try { return await fn(); }
+  finally { if (btn && btn.isConnected) { btn.disabled = false; delete btn.dataset.busyOn; btn.removeAttribute("aria-busy"); btn.innerHTML = old; if (modalGate && $("modal").contains(btn)) modalGate(); } }
+}
+const coarse = matchMedia("(pointer: coarse)").matches;
+const FOCUSABLE = 'button:not([disabled]),a[href],input:not([type=hidden]):not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+let modalDirty = false, modalOnClose = null, modalOpener = null, modalGate = null, modalOnDiscard = null;
+function trapFocus(box, e) {
+  if (e.key !== "Tab") return;
+  const f = [...box.querySelectorAll(FOCUSABLE)].filter(x => x.offsetParent !== null);
+  if (!f.length) { e.preventDefault(); return; } const first = f[0], last = f.at(-1);
+  if (e.shiftKey && (document.activeElement === first || document.activeElement === box)) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+}
+// Sheets: Cancel on the leading edge, the one primary action (filled) on the trailing edge.
+// A view-only sheet gets a single Done on the trailing edge. Swipe down on the top bar or press Esc to close.
+function openModal(html, opts = {}) {
+  if ($("overlay").hidden) modalOpener = document.activeElement;
+  const m = $("modal");
+  m.style.transform = "";
+  m.innerHTML = `<header class="sheethead"><div class="sh-lead"></div><h2 id="mTitle"></h2><div class="sh-trail"></div></header><div class="mbody">${html}</div>`;
+  const body = m.querySelector(".mbody"), lead = m.querySelector(".sh-lead"), trail = m.querySelector(".sh-trail");
+  const h = body.querySelector("h2"); if (h) { $("mTitle").innerHTML = h.innerHTML; h.remove(); } else $("mTitle").textContent = opts.title || "";
+  m.setAttribute("aria-labelledby", "mTitle");
+  const foot = body.querySelector(".modalfoot"); let cancel = null;
+  if (foot) {
+    const form = foot.closest("form");
+    if (form) { form.id = form.id || "mform"; foot.querySelectorAll("button[type=submit]").forEach(b => b.setAttribute("form", form.id)); }
+    cancel = foot.querySelector('[data-act="close"]:not(.primary)');
+    if (cancel) { cancel.className = "btn plain"; cancel.textContent = "Cancel"; lead.appendChild(cancel); }
+    const subs = [...foot.querySelectorAll("button[type=submit]")];
+    if (subs.length === 1 && !foot.hasAttribute("data-keep")) { const s = subs[0]; s.className = "btn primary"; trail.appendChild(s); }
+    if (foot.children.length) m.appendChild(foot); else foot.remove();
+  }
+  if (!cancel && !trail.children.length) trail.innerHTML = `<button class="btn plain" type="button" data-act="close" style="font-weight:700">Done</button>`;
+  { const mb = body; if (!mb.querySelector(FOCUSABLE)) { mb.tabIndex = 0; mb.setAttribute("role", "region"); mb.setAttribute("aria-label", $("mTitle").textContent || "Details"); } }
+  $("overlay").hidden = false; document.body.style.overflow = "hidden"; modalDirty = false; modalOnClose = opts.onClose || null; modalOnDiscard = opts.onDiscard || null; modalGate = null;
+  body.scrollTop = 0;
+  const f = m.querySelector("[autofocus]") || (!coarse && body.querySelector("input:not([type=hidden]):not([type=file]):not([readonly]),select,textarea"));
+  setTimeout(() => { const el = f && f.isConnected ? f : (trail.querySelector("button") || lead.querySelector("button")); if (el && !$("overlay").hidden) el.focus(); }, 30);
+  // swipe down on the top bar to close (asks first if something was typed)
+  const head = m.querySelector(".sheethead"); let sy = null;
+  head.addEventListener("touchstart", e => { if (e.target.closest("button")) return; sy = e.touches[0].clientY; }, { passive: true });
+  head.addEventListener("touchmove", e => { if (sy == null) return; m.style.transform = `translateY(${Math.max(0, e.touches[0].clientY - sy)}px)`; }, { passive: true });
+  head.addEventListener("touchend", e => { if (sy == null) return; const dy = e.changedTouches[0].clientY - sy; sy = null; m.style.transform = ""; if (dy > 90) closeModal(); });
+}
+// keep the trailing Save unavailable until required fields are filled
+function gateSave(check) {
+  const btn = $("modal").querySelector(".sh-trail button[type=submit]"); if (!btn) return;
+  modalGate = () => { if (!btn.isConnected || btn.dataset.busyOn) return; btn.disabled = !check(); };
+  modalGate();
+}
+$("modal").addEventListener("input", () => modalGate && modalGate());
+$("modal").addEventListener("click", () => { if (!modalGate) return; modalGate(); setTimeout(() => modalGate && modalGate(), 0); });
+async function closeModal(force) {
+  if ($("overlay").hidden) return;
+  if (!force && modalDirty) {
+    const save = $("modal").querySelector(".sh-trail button[type=submit]");
+    const canSave = save && !save.disabled;
+    const choice = await actionSheet({ title: "You have changes that aren't saved.", buttons: [{ label: "Discard Changes", value: "discard", destructive: true }, ...(canSave ? [{ label: "Save Changes", value: "save" }] : [])], cancel: "Keep Editing" });
+    if (choice === "save") { if (save.isConnected && !save.disabled) { const fm = save.form; if (fm && fm.requestSubmit) fm.requestSubmit(save); else save.click(); } return; }
+    if (choice !== "discard") return;
+    if (modalOnDiscard) { try { modalOnDiscard(); } catch (e) { /* ignore */ } }
+  }
+  $("overlay").hidden = true; $("modal").innerHTML = ""; modalDirty = false; modalGate = null; modalOnDiscard = null; document.body.style.overflow = "";
+  const cb = modalOnClose; modalOnClose = null; if (cb) cb();
+  if (modalOpener && modalOpener.isConnected) { try { modalOpener.focus({ preventScroll: true }); } catch (e) { /* gone */ } } modalOpener = null;
+}
+$("modal").addEventListener("input", e => { if (!e.target.closest("[data-nodirty]")) modalDirty = true; });
+$("modal").addEventListener("keydown", e => trapFocus($("modal"), e));
+$("overlay").addEventListener("mousedown", e => { if (e.target.id === "overlay") closeModal(); });
+
+// ---- alerts: specific title, verb buttons, Cancel leading (or last when stacked), destructive in red and never the default ----
+let confirmResolve = null, confirmOpener = null, confirmButtons = [];
+function alertBox({ title, body = "", buttons }) {
+  if (confirmResolve) confirmDone(null);
+  return new Promise(res => {
+    confirmResolve = res; confirmOpener = document.activeElement;
+    const cancelB = buttons.find(b => b.role === "cancel"); const others = buttons.filter(b => b !== cancelB);
+    const stack = buttons.length > 2 || buttons.some(b => b.label.length > 13);
+    confirmButtons = stack ? [...others, ...(cancelB ? [cancelB] : [])] : [...(cancelB ? [cancelB] : []), ...others];
+    const hasDanger = buttons.some(b => b.role === "destructive");
+    $("confirmBox").innerHTML = `<div class="abody"><h2 id="cTitle">${esc(title)}</h2>${body ? `<div class="atext" id="cText">${body}</div>` : ""}</div>
+      <div class="abtns ${stack ? "stack" : ""}" style="--n:${confirmButtons.length}">${confirmButtons.map((b, i) => `<button type="button" data-cf="${i}" class="${b.role === "destructive" ? "destructive" : ""} ${b.role === "default" && !hasDanger ? "default" : ""}">${esc(b.label)}</button>`).join("")}</div>`;
+    $("confirmBox").setAttribute("aria-labelledby", "cTitle");
+    if (body) $("confirmBox").setAttribute("aria-describedby", "cText"); else $("confirmBox").removeAttribute("aria-describedby");
+    $("confirmBox").tabIndex = -1;
+    $("confirmOverlay").hidden = false;
+    setTimeout(() => { if ($("confirmOverlay").hidden) return; const di = confirmButtons.findIndex(b => b.role === "default"); const el = !hasDanger && di >= 0 ? $("confirmBox").querySelector(`[data-cf="${di}"]`) : $("confirmBox"); el.focus(); }, 30);
+  });
+}
+function confirmBox({ title, body = "", ok = "OK", cancel = "Cancel", danger = false }) {
+  const b = []; if (cancel) b.push({ label: cancel, value: false, role: "cancel" }); b.push({ label: ok, value: true, role: danger ? "destructive" : "default" });
+  return alertBox({ title, body, buttons: b });
+}
+function confirmDone(v) { $("confirmOverlay").hidden = true; const r = confirmResolve; confirmResolve = null; if (confirmOpener && confirmOpener.isConnected) { try { confirmOpener.focus({ preventScroll: true }); } catch (e) { /* gone */ } } if (r) r(v); }
+$("confirmOverlay").addEventListener("click", e => { const b = e.target.closest("[data-cf]"); if (!b) return; confirmDone(confirmButtons[+b.dataset.cf].value); });
+$("confirmBox").addEventListener("keydown", e => trapFocus($("confirmBox"), e));
+// ---- action sheet: destructive at the top, Cancel at the bottom ----
+let actionResolve = null, actionOpener = null, actionButtons = [];
+function actionSheet({ title, buttons, cancel = "Cancel" }) {
+  if (actionResolve) actionDone(null);
+  return new Promise(res => {
+    actionResolve = res; actionOpener = document.activeElement;
+    actionButtons = [...buttons.filter(b => b.destructive), ...buttons.filter(b => !b.destructive)];
+    $("actionBox").innerHTML = `<div class="agroup">${title ? `<div class="atitle" id="aTitle">${esc(title)}</div>` : ""}${actionButtons.map((b, i) => `<button type="button" data-as="${i}" class="${b.destructive ? "destructive" : ""}">${esc(b.label)}</button>`).join("")}</div>
+      <div class="agroup"><button type="button" data-as="-1" class="cancel">${esc(cancel)}</button></div>`;
+    if (title) $("actionBox").setAttribute("aria-labelledby", "aTitle"); else $("actionBox").setAttribute("aria-label", cancel);
+    $("actionOverlay").hidden = false;
+    setTimeout(() => { const el = $("actionBox").querySelector('[data-as="-1"]'); if (el && !$("actionOverlay").hidden) el.focus(); }, 30);
+  });
+}
+function actionDone(v) { $("actionOverlay").hidden = true; const r = actionResolve; actionResolve = null; if (actionOpener && actionOpener.isConnected) { try { actionOpener.focus({ preventScroll: true }); } catch (e) { /* gone */ } } if (r) r(v); }
+$("actionOverlay").addEventListener("click", e => { const b = e.target.closest("[data-as]"); if (!b && e.target.id !== "actionOverlay") return; actionDone(b && b.dataset.as !== "-1" ? actionButtons[+b.dataset.as].value : null); });
+$("actionBox").addEventListener("keydown", e => trapFocus($("actionBox"), e));
+document.addEventListener("keydown", e => {
+  if (e.key === "/" && !$("appView").hidden && $("overlay").hidden && $("confirmOverlay").hidden && !e.target.closest("input,textarea,select")) { e.preventDefault(); openSearch(); return; }
+  if (e.key !== "Escape") return;
+  if (!$("confirmOverlay").hidden) { const c = confirmButtons.find(b => b.role === "cancel"); confirmDone(c ? c.value : null); return; }
+  if (!$("actionOverlay").hidden) { actionDone(null); return; }
+  if (!$("overlay").hidden) closeModal();
+});
+function fieldErr(id, msg) {
+  const el = $(id); if (!el) return;
+  const f = el.closest(".field"); if (!f) return;
+  f.classList.toggle("invalid", !!msg);
+  let m = f.querySelector(".fmsg"); if (!m) { m = document.createElement("div"); m.className = "fmsg"; m.id = id + "-err"; m.setAttribute("role", "alert"); f.appendChild(m); }
+  m.innerHTML = msg ? `${icon("exclam")}<span>${esc(msg)}</span>` : "";
+  if (msg) { el.setAttribute("aria-invalid", "true"); el.setAttribute("aria-describedby", m.id); } else { el.removeAttribute("aria-invalid"); }
+}
+function fieldWarn(id, msg) {
+  const el = $(id); if (!el) return; const f = el.closest(".field"); if (!f) return;
+  let m = f.querySelector(".fwarn"); if (!m) { m = document.createElement("div"); m.className = "fwarn"; f.appendChild(m); }
+  m.innerHTML = msg ? `${icon("warn")}<span>${esc(msg)}</span>` : "";
+}
+const val = id => ($(id)?.value ?? "").trim();
+function dateRule(id, { required = false, notFuture = true, min = null, minLabel = "" } = {}) {
+  const v = val(id);
+  if (!v) { if (required) { fieldErr(id, "Pick a date."); return false; } fieldErr(id, ""); return true; }
+  if (!K.D(v)) { fieldErr(id, "Enter a real date, like 3/14/2026."); return false; }
+  if (v < "1990-01-01") { fieldErr(id, "Check the year. It looks like a typo."); return false; }
+  if (notFuture && v > todayISO()) { fieldErr(id, "That date is in the future. Use today or earlier."); return false; }
+  if (min && v < min) { fieldErr(id, `Pick a date on or after ${minLabel || K.fmt(K.D(min))}.`); return false; }
+  fieldErr(id, ""); return true;
+}
+// sale times are stored as "10:00 AM" (what prints on letters); the time picker uses 24-hour "10:00"
+const to24 = s => { const m = String(s || "").trim().match(/^(\d{1,2}):(\d{2})\s*([AP])\.?M?\.?$/i); if (!m) return /^\d{2}:\d{2}$/.test(s || "") ? s : ""; let h = +m[1] % 12; if (/p/i.test(m[3])) h += 12; return String(h).padStart(2, "0") + ":" + m[2]; };
+const to12 = s => { const m = String(s || "").match(/^(\d{2}):(\d{2})/); if (!m) return s || ""; const h = +m[1]; return `${h % 12 || 12}:${m[2]} ${h < 12 ? "AM" : "PM"}`; };
+
+// ================= state =================
+// Word list (one word for each thing): job, customer, estimate, invoice, payment, receipt, lien case.
+const S = { user: null, account: null, isOwner: false, isDale: false, customers: [], jobs: [], liens: [], payments: [], members: [], invites: [], photos: [], links: [], offlineSince: null };
+const STAGES = [
+  { k: "estimate", label: "Estimate" }, { k: "in_progress", label: "In Shop" }, { k: "done", label: "Work Done" },
+  { k: "invoiced", label: "Invoiced" }, { k: "paid", label: "Paid" }];
+const STAGE_LABEL = Object.fromEntries(STAGES.map(s => [s.k, s.label]));
+const METHODS = { cash: "Cash", card: "Card", check: "Check", insurance: "Insurance", other: "Other" };
+const balance = j => Math.max(0, Math.round(((+j.amount || 0) - (+j.amount_paid || 0)) * 100) / 100);
+const ageDays = j => daysSince(j.invoiced_on || j.completed_on);
+// an invoice whose lien case was closed without payment is written off: kept as a record, not counted as owed
+const writtenOff = j => j.status === "invoiced" && balance(j) > 0 && !S.liens.some(l => l.job_id === j.id && l.status === "open") && S.liens.some(l => l.job_id === j.id && l.status !== "open" && l.data?.writtenOff);
+const owes = j => j.status === "invoiced" && (+j.amount || 0) > 0 && balance(j) > 0 && !writtenOff(j); // only invoiced work counts as owed
+const unbilled = j => j.status === "done" && !j._pending;
+const overdue = j => owes(j) && (ageDays(j) ?? 0) >= 30;
+const cust = id => S.customers.find(c => c.id === id);
+const jobById = id => S.jobs.find(j => j.id === id);
+const jobPays = j => S.payments.filter(p => p.job_id === j.id).sort((a, b) => (b.paid_on || "").localeCompare(a.paid_on || "") || (b.created_at || "").localeCompare(a.created_at || ""));
+const openLien = jobId => S.liens.find(l => l.job_id === jobId && l.status === "open");
+function vehicleText(j) {
+  if (j.kind === "property") return j.property?.address || "Building job";
+  const v = j.vehicle || {}; return [v.year, v.make, v.model].filter(Boolean).join(" ") || (j.kind === "equipment" ? "Equipment" : "Vehicle");
+}
+const jobName = j => `${cust(j.customer_id)?.name || "No customer"} · ${vehicleText(j)}`;
+function stageChip(j) {
+  if (j.status === "paid") return `<span class="chip paid">${icon("check")}Paid</span>`;
+  if (j.status === "done") return `<span class="chip soon">Not invoiced</span>`;
+  if (writtenOff(j)) return `<span class="chip up">Written off</span>`;
+  if (owes(j)) { const a = ageDays(j) ?? 0; return `<span class="chip ${a >= 30 ? "over" : "up"}">${a >= 30 ? icon("exclam") : ""}${a === 0 ? "Invoiced today" : `${plural(a, "day")} unpaid`}</span>`; }
+  return `<span class="chip up">${esc(STAGE_LABEL[j.status])}</span>`;
+}
+
+// ================= auth =================
+let authMode = "signin", recovering = false, userSignedOut = false;
+const wantsSetup = new URLSearchParams(location.search).get("setup") === "1";
+function setAuthMode(m, keepMsg) {
+  authMode = m;
+  $("authTitle").textContent = { signin: "Sign In", signup: "Create Account", reset: "Set a New Password", forgot: "Reset Password" }[m];
+  $("authSubmit").textContent = { signin: "Sign In with Password", signup: "Create Account", reset: "Save Password", forgot: "Email Me a Reset Link" }[m];
+  $("authSubmit").dataset.busy = { signin: "Signing In…", signup: "Creating Account…", reset: "Saving…", forgot: "Sending…" }[m];
+  $("authLead").textContent = { signin: "Track jobs, estimates, invoices and payments for Dale's Auto Body.", signup: "Use the email Dale added for you in Settings under Team.", reset: "Pick a new password you'll remember.", forgot: "Enter your email. A link to set a new password will be sent to it." }[m];
+  $("authSwitchText").textContent = m === "signin" ? "New team member?" : m === "forgot" ? "Remembered it?" : "Already have an account?";
+  $("authSwitch").textContent = m === "signin" ? "Create Account" : "Sign In";
+  $("authPass").autocomplete = m === "signin" ? "current-password" : "new-password";
+  $("authEmail").closest(".field").hidden = m === "reset";
+  $("authPass").closest(".field").hidden = m === "forgot";
+  $("authPassHint").hidden = !(m === "signup" || m === "reset");
+  $("authForgotWrap").hidden = m !== "signin";
+  $("authSwitchRow").hidden = m === "reset";
+  if (!keepMsg) { $("authMsg").textContent = ""; $("authMsg").className = "msg"; }
+}
+$("authShow").addEventListener("click", () => { const p = $("authPass"); const show = p.type === "password"; p.type = show ? "text" : "password"; $("authShow").textContent = show ? "Hide" : "Show"; $("authShow").setAttribute("aria-label", show ? "Hide password" : "Show password"); $("authShow").setAttribute("aria-pressed", show); p.focus(); });
+function showOnly(id) { ["authView", "setupView", "appView", "noShopView", "loadView"].forEach(v => $(v).hidden = v !== id); }
+$("authSwitch").addEventListener("click", e => { e.preventDefault(); setAuthMode(authMode === "signin" ? "signup" : "signin"); });
+const okMsg = html => { $("authMsg").className = "msg good"; $("authMsg").innerHTML = html; };
+$("authForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const email = val("authEmail").toLowerCase(), password = $("authPass").value, msg = $("authMsg");
+  const err = t => { msg.className = "msg err"; msg.innerHTML = `${icon("exclam")}<span>${esc(t)}</span>`; };
+  if (!email && authMode !== "reset") return err("Enter your email address.");
+  if (authMode !== "reset" && !emailOk(email)) return err("Enter a full email address, like dale@gmail.com.");
+  if (authMode === "forgot") {
+    return busy($("authSubmit"), async () => {
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+      if (error) return err(friendly(error));
+      okMsg(`<b>Check your email.</b> If ${esc(email)} has an account, a reset link is on its way. Open it on this phone or computer.`);
+    });
+  }
+  if (password.length < 8) return err(authMode === "signin" ? "Passwords have at least 8 characters. Check what you typed." : "Use at least 8 characters for the password.");
+  await busy($("authSubmit"), async () => {
+    msg.className = "msg"; msg.textContent = "";
+    try {
+      if (authMode === "reset") {
+        const { error } = await sb.auth.updateUser({ password }); if (error) throw error;
+        recovering = false; history.replaceState(null, "", location.pathname); toast("Password saved.", null, { ok: true });
+        const { data } = await sb.auth.getSession(); bootedFor = undefined; boot(data.session); return;
+      }
+      if (authMode === "signin") {
+        const { error } = await sb.auth.signInWithPassword({ email, password }); if (error) throw error;
+      } else {
+        const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } });
+        if (error) throw error;
+        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) { setAuthMode("signin"); return err("That email already has an account. Sign in, or tap Forgot Password."); }
+        if (!data.session) { setAuthMode("signin", true); okMsg(`<b>Check your email.</b> A link was sent to ${esc(email)}. Tap it, then come back here and sign in.`); }
+      }
+    } catch (ex) { err(/invalid login/i.test(ex.message || "") ? "That email and password don't match. Check them, or tap Forgot Password." : friendly(ex)); }
+  });
+});
+$("authForgot").addEventListener("click", e => { e.preventDefault(); setAuthMode("forgot"); $("authEmail").focus(); });
+$("setupForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const row = { owner_id: S.user.id, name: val("sName"), address: val("sAddr"), phone: fmtPhone(val("sPhone")), industry: $("sInd").value };
+  if (!row.name || !row.address) { $("setupMsg").className = "msg err"; $("setupMsg").textContent = "Enter the business name and address."; return; }
+  await busy(e.submitter, async () => {
+    const { data, error } = await sb.from("shop_accounts").insert(row).select().single();
+    if (error) { $("setupMsg").className = "msg err"; $("setupMsg").textContent = friendly(error); return; }
+    history.replaceState(null, "", location.pathname); S.account = data; await startApp();
+  });
+});
+$("noShopRetry").addEventListener("click", e => busy(e.currentTarget, async () => { bootedFor = undefined; const { data } = await sb.auth.getSession(); await boot(data.session); }));
+$("noShopOut").addEventListener("click", () => { userSignedOut = true; sb.auth.signOut(); });
+$("loadRetry").addEventListener("click", () => { bootedFor = undefined; sb.auth.getSession().then(({ data }) => boot(data.session)); });
+
+let bootedFor;
+async function boot(session) {
+  const uid = session?.user?.id || null;
+  if (uid === bootedFor) return;
+  const wasSignedIn = !!bootedFor; bootedFor = uid;
+  if (!session) {
+    S.user = null; S.account = null; showOnly("authView"); setAuthMode(wantsSetup ? "signup" : "signin");
+    if (wasSignedIn && !userSignedOut) { $("authMsg").className = "msg err"; $("authMsg").textContent = "You were signed out. Sign in again to keep going."; }
+    userSignedOut = false; return;
+  }
+  S.user = session.user;
+  showOnly("loadView"); $("loadText").textContent = "Loading jobs and customers…"; $("loadMsg").textContent = ""; $("loadRetry").hidden = true;
+  const snap = loadSnapshot(S.user.id);
+  if (!navigator.onLine && snap) return startOffline(snap);
+  try {
+    await sb.rpc("shop_claim_invites");
+    const { data, error } = await sb.from("shop_accounts").select("*").order("created_at");
+    if (error) throw error;
+    const mine = (data || []).find(a => a.owner_id === S.user.id) || (data || [])[0];
+    if (!mine) {
+      if (wantsSetup) { showOnly("setupView"); return; }
+      $("noShopEmail").textContent = S.user.email; showOnly("noShopView"); return;
+    }
+    S.account = mine; await startApp();
+  } catch (ex) {
+    if (snap && isNetErr(ex)) return startOffline(snap);
+    $("loadText").textContent = "Unable to load the shop."; $("loadMsg").className = "msg err"; $("loadMsg").textContent = friendly(ex); $("loadRetry").hidden = false;
+  }
+}
+async function startApp() {
+  S.isDale = S.account.owner_id === S.user.id;
+  S.isOwner = S.isDale;
+  await loadAll();
+  S.isOwner = S.isDale || S.members.some(m => m.user_id === S.user.id && m.active && m.co_owner);
+  if (S.isOwner && !S.isDale) await loadAll();
+  showOnly("appView"); shellReady(); restoreRoute(); route(); flushQueue();
+}
+async function startOffline(snap) {
+  Object.assign(S, { account: snap.account, isDale: snap.isDale, isOwner: snap.isOwner, customers: snap.customers, jobs: snap.jobs, liens: snap.liens, payments: snap.payments, members: snap.members, invites: snap.invites, photos: snap.photos || [], links: snap.links || [] });
+  S.offlineSince = snap.at; await mergePending();
+  showOnly("appView"); shellReady(); restoreRoute(); netState(); route();
+}
+const TABS = [{ k: "home", label: "Today", icon: "home" }, { k: "jobs", label: "Jobs", icon: "car" }, { k: "money", label: "Money", icon: "money" }, { k: "customers", label: "Customers", icon: "people" }, { k: "settings", label: "Settings", icon: "gear" }];
+function shellReady() {
+  const links = TABS.map(t => `<a href="#${t.k}" data-nav="${t.k}">${icon(t.icon, "icon ic-off")}${iconFill(t.icon, "icon ic-on")}<span class="lbl">${t.label}</span><span class="badgeslot" data-badge="${t.k}"></span></a>`).join("");
+  $("tabbar").innerHTML = links; $("nav").innerHTML = links;
+  fillIcons(document.querySelector(".side"));
+  $("sideWho").innerHTML = `Signed in as <span class="selectable">${esc(S.user?.email || "")}</span>`;
+}
+// badge only for something critical: invoices unpaid 30+ days
+function badges() {
+  const n = S.jobs.filter(overdue).length;
+  document.querySelectorAll('[data-badge="money"]').forEach(el => { el.innerHTML = n ? `<span class="badge" aria-hidden="true">${n}</span><span class="sr">, ${plural(n, "overdue invoice")}</span>` : ""; });
+}
+async function loadAll() {
+  const a = S.account.id;
+  const q = (t, order) => sb.from(t).select("*").eq("account_id", a).order(order[0], { ascending: order[1] });
+  const res = await Promise.all([
+    q("shop_customers", ["name", true]), q("shop_jobs", ["created_at", false]), q("shop_liens", ["created_at", false]),
+    q("shop_payments", ["created_at", false]), q("shop_members", ["created_at", true]),
+    S.isOwner ? q("shop_invites", ["created_at", true]) : Promise.resolve({ data: [] }),
+    q("shop_job_photos", ["created_at", true]),
+    q("shop_job_links", ["created_at", false]),
+    sb.from("shop_accounts").select("*").eq("id", a).maybeSingle()
+  ]);
+  const bad = res.find(r => r.error); if (bad) throw bad.error;
+  [S.customers, S.jobs, S.liens, S.payments, S.members, S.invites, S.photos, S.links] = res.slice(0, 8).map(r => r.data || []);
+  if (res[8].data) S.account = res[8].data;
+  S.offlineSince = null; saveSnapshot(); await mergePending();
+}
+async function reload() { try { await loadAll(); } catch (ex) { if (isNetErr(ex)) { await mergePending(); netState(); } else toast(friendly(ex)); } }
+
+// ================= offline: snapshot + upload queue =================
+const SNAP_KEY = "dab.snapshot.v1";
+const isNetErr = e => /Failed to fetch|NetworkError|network|load failed|fetch|abort/i.test(String(e?.message || e || "")) || !navigator.onLine;
+function saveSnapshot() {
+  try { localStorage.setItem(SNAP_KEY, JSON.stringify({ at: Date.now(), uid: S.user.id, account: S.account, isDale: S.isDale, isOwner: S.isOwner, customers: S.customers, jobs: S.jobs.filter(j => !j._pending).map(j => j._orig ? { ...j, ...j._orig, _orig: undefined } : j), liens: S.liens, payments: S.payments, members: S.members, invites: S.invites, photos: S.photos.filter(p => !p._pending), links: S.links })); } catch (e) { /* storage full or blocked: offline view just won't have data */ }
+}
+function loadSnapshot(uid) { try { const s = JSON.parse(localStorage.getItem(SNAP_KEY) || "null"); return s && s.uid === uid ? s : null; } catch { return null; } }
+const IDB = (() => {
+  let dbp;
+  const open = () => dbp || (dbp = new Promise((res, rej) => { const r = indexedDB.open("dab-portal", 1); r.onupgradeneeded = () => r.result.createObjectStore("queue", { keyPath: "qid" }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  const run = async (mode, fn) => { const db = await open(); return new Promise((res, rej) => { const t = db.transaction("queue", mode); const req = fn(t.objectStore("queue")); t.oncomplete = () => res(req ? req.result : undefined); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error("Couldn't save on this device. Storage may be full.")); }); };
+  return { all: () => run("readonly", st => st.getAll()), put: it => run("readwrite", st => st.put(it)), del: k => run("readwrite", st => st.delete(k)) };
+})();
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16)));
+let queueCache = [];
+async function mergePending() {
+  try { queueCache = (await IDB.all()).filter(i => S.account && i.accountId === S.account.id).sort((a, b) => a.created - b.created); } catch { queueCache = []; }
+  S.jobs = S.jobs.filter(j => !j._pending); S.customers = S.customers.filter(c => !c._pending); S.photos = (S.photos || []).filter(p => !p._pending);
+  for (const it of queueCache) {
+    if (it.type === "job") {
+      if (it.customer && !S.customers.some(c => c.id === it.customer.id)) S.customers.push({ ...it.customer, _pending: true });
+      if (!S.jobs.some(j => j.id === it.job.id)) S.jobs.unshift({ ...it.job, amount_paid: 0, created_at: new Date(it.created).toISOString(), _pending: true, _error: it.error || "" });
+      (it.photos || []).forEach(p => S.photos.push({ id: p.pid, job_id: it.job.id, kind: p.kind, _pending: true, _blob: p.blob }));
+    }
+    if (it.type === "photo") S.photos.push({ id: it.pid, job_id: it.jobId, kind: it.kind, _pending: true, _blob: it.blob });
+  }
+  // queued stage changes and payments: show them as if they'd already happened (reversibly)
+  S.jobs.forEach(jj => { if (jj._orig) { Object.assign(jj, jj._orig); delete jj._orig; } });
+  S.payments = S.payments.filter(p => !p._pending);
+  const keep = (jj, keys) => { jj._orig = jj._orig || {}; keys.forEach(k => { if (!(k in jj._orig)) jj._orig[k] = jj[k] ?? null; }); };
+  for (const it of queueCache) {
+    const jj = S.jobs.find(x => x.id === (it.jobId || it.row?.job_id));
+    if (it.type === "update" && jj) { keep(jj, Object.keys(it.row)); Object.assign(jj, it.row); }
+    if (it.type === "pay") {
+      S.payments.unshift({ ...it.row, created_at: new Date(it.created).toISOString(), _pending: true });
+      if (jj) { keep(jj, ["amount_paid", "status", "paid_on"]); jj.amount_paid = Math.round(((+jj.amount_paid || 0) + (+it.row.amount || 0)) * 100) / 100;
+        if (+jj.amount > 0 && jj.amount_paid >= +jj.amount && ["done", "invoiced", "paid"].includes(jj.status)) { jj.status = "paid"; jj.paid_on = jj.paid_on || it.row.paid_on || todayISO(); } }
+    }
+  }
+  // same rule as the server: a job touched offline is Paid once the work is done and it's fully paid
+  S.jobs.forEach(jj => { if (jj._orig && +jj.amount > 0 && (+jj.amount_paid || 0) >= +jj.amount && ["done", "invoiced"].includes(jj.status)) { keep(jj, ["status", "paid_on"]); jj.status = "paid"; jj.paid_on = jj.paid_on || todayISO(); } });
+  S.customers.sort((a, b) => a.name.localeCompare(b.name));
+  pendingBar();
+}
+let uploadPaused = false, uploadProg = null;
+function pendingBar() {
+  const bar = $("pendbar"); if (!bar) return;
+  const n = queueCache.length, bad = queueCache.filter(i => i.error);
+  if (!n) { bar.hidden = true; return; }
+  bar.hidden = false;
+  bar.className = "statusline" + (bad.length ? " bad" : "");
+  const jobs = new Set(queueCache.map(i => i.jobId || i.job?.id || i.row?.job_id)).size;
+  if (bad.length) bar.innerHTML = `${icon("exclam")}<span>${plural(bad.length, "saved change")} couldn't upload: ${esc(bad[0].error)}</span><button class="linkbtn" type="button" data-act="retry-queue">Try Again</button><button class="linkbtn destructive" type="button" data-act="discard-queue">Delete Changes…</button>`;
+  else if (uploadProg && uploadProg.total) bar.innerHTML = `${icon("upload")}<span>Uploading ${Math.min(uploadProg.done + 1, uploadProg.total)} of ${plural(uploadProg.total, "photo")}</span><progress max="${uploadProg.total}" value="${uploadProg.done}" aria-label="Photo upload progress"></progress><button class="linkbtn" type="button" data-act="pause-upload">Cancel</button>`;
+  else if (uploadPaused) bar.innerHTML = `${icon("clock")}<span>Upload paused. Changes to ${plural(jobs, "job")} are saved on this device.</span><button class="linkbtn" type="button" data-act="resume-upload">Resume Upload</button>`;
+  else if (queueCache.some(i => i.held)) bar.innerHTML = `${icon("clock")}<span>Changes to ${plural(jobs, "job")} are saved on this device. Some are waiting on an earlier change to the same job.</span>`;
+  else bar.innerHTML = `${icon(navigator.onLine ? "upload" : "clock")}<span>Changes to ${plural(jobs, "job")} are saved on this device. ${navigator.onLine ? "Uploading now." : "They upload when you're back online."}</span>`;
+}
+let flushing = false;
+async function flushQueue() {
+  if (flushing || !navigator.onLine || !S.account || uploadPaused) return;
+  flushing = true; let did = 0;
+  try {
+    const items = (await IDB.all()).filter(i => i.accountId === S.account.id).sort((a, b) => a.created - b.created);
+    const nPhotos = items.filter(i => !i.error).reduce((a, i) => a + (i.type === "photo" ? 1 : (i.photos || []).length), 0);
+    uploadProg = nPhotos ? { done: 0, total: nPhotos } : null; if (uploadProg) pendingBar();
+    const photoDone = () => { if (uploadProg) { uploadProg.done++; pendingBar(); } if (uploadPaused) throw new Error("PAUSED"); };
+    const jobOf = i => i.jobId || i.job?.id || i.row?.job_id; const held = new Set();
+    for (const it of items) {
+      if (uploadPaused) break;
+      if (it.type !== "pay" && held.has(jobOf(it))) { if (!it.held) { it.held = true; await IDB.put(it); } continue; }
+      if (it.held) { delete it.held; await IDB.put(it); }
+      if (it.error) { held.add(jobOf(it)); continue; }
+      try {
+        if (it.type === "job") {
+          if (it.customer) { const { error } = await sb.from("shop_customers").upsert(it.customer, { onConflict: "id", ignoreDuplicates: true }); if (error) throw error; }
+          const { error } = await sb.from("shop_jobs").upsert(it.job, { onConflict: "id", ignoreDuplicates: true }); if (error) throw error;
+          for (const p of it.photos || []) { await uploadPhoto(it.job.id, p.blob, p.kind, p.pid); photoDone(); }
+        } else if (it.type === "photo") { await uploadPhoto(it.jobId, it.blob, it.kind, it.pid); photoDone(); }
+        else if (it.type === "update") {
+          let q = sb.from("shop_jobs").update(it.row).eq("id", it.jobId); if (it.fromStatus) q = q.eq("status", it.fromStatus);
+          const { data, error } = await q.select("id"); if (error) throw error;
+          if (it.fromStatus && Array.isArray(data) && !data.length) {
+            // an earlier try may have gone through just as it timed out: already at the new stage means it's done
+            const { data: cur } = await sb.from("shop_jobs").select("status").eq("id", it.jobId).maybeSingle();
+            if (cur && cur.status === it.row.status) { await IDB.del(it.qid); did++; continue; }
+          }
+          if (it.fromStatus && Array.isArray(data) && !data.length) throw new Error("Someone else changed this job while you were offline, so this change wasn't applied. Open the job to check it.");
+        }
+        else if (it.type === "pay") { const { error } = await sb.from("shop_payments").upsert(it.row, { onConflict: "id", ignoreDuplicates: true }); if (error) throw error; }
+        await IDB.del(it.qid); did++;
+      } catch (ex) {
+        if (ex && ex.message === "PAUSED") break; // Cancel tapped: everything stays saved on this device
+        if (isNetErr(ex)) break; // try again when back online
+        it.error = friendly(ex); await IDB.put(it); held.add(jobOf(it)); // real problem: show it, don't loop
+      }
+    }
+  } catch (ex) { /* device storage unavailable */ }
+  finally { flushing = false; uploadProg = null; }
+  if (did) { await reload(); route(true); toast(did === 1 ? "Saved change uploaded." : `${did} saved changes uploaded.`, null, { ok: true }); }
+  else { await mergePending(); }
+}
+async function uploadPhoto(jobId, blob, kind, pid) {
+  const ext = /png/.test(blob.type) ? "png" : /webp/.test(blob.type) ? "webp" : /hei/.test(blob.type) ? "heic" : "jpg";
+  const path = `${S.account.id}/${jobId}/${pid}.${ext}`;
+  const up = await sb.storage.from("shop-photos").upload(path, blob, { contentType: blob.type || "image/jpeg", upsert: false });
+  if (up.error && !/exist|duplicate|409/i.test(up.error.message || String(up.error.statusCode))) throw up.error;
+  const { error } = await sb.from("shop_job_photos").upsert({ id: pid, account_id: S.account.id, job_id: jobId, path, kind }, { onConflict: "id", ignoreDuplicates: true });
+  if (error) throw error;
+}
+async function enqueue(item) {
+  item.qid = item.qid || uuid(); item.created = Date.now(); item.accountId = S.account.id;
+  await IDB.put(item); await mergePending();
+}
+async function shrinkImage(file) {
+  const okType = /^image\//.test(file.type || "") || /\.(heic|heif|jpe?g|png|webp)$/i.test(file.name || "");
+  if (!okType) throw new Error("That file isn't a photo. Pick a photo instead.");
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const sc = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas"); c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const out = await new Promise(r => c.toBlob(r, "image/jpeg", 0.82));
+    if (out && out.size > 0) return out;
+  } catch (e) { /* browser can't read this format (e.g. HEIC on Windows): upload the original */ }
+  if (file.size > 15 * 1024 * 1024) throw new Error("That photo is too big (over 15 MB). Take it again or pick a smaller one.");
+  return file;
+}
+const signed = {};
+async function photoSrc(p) {
+  if (p._blob) return URL.createObjectURL(p._blob);
+  if (signed[p.path] && signed[p.path].exp > Date.now()) return signed[p.path].url;
+  if (!navigator.onLine) return "";
+  const { data, error } = await sb.storage.from("shop-photos").createSignedUrl(p.path, 3600);
+  if (error || !data) return "";
+  signed[p.path] = { url: data.signedUrl, exp: Date.now() + 55 * 60e3 };
+  return data.signedUrl;
+}
+async function fillPhotos(root) {
+  const imgs = [...(root || document).querySelectorAll("img[data-photo]")];
+  await Promise.all(imgs.map(async img => { const p = S.photos.find(x => x.id === img.dataset.photo); if (!p) return; const src = await photoSrc(p); if (src) img.src = src; else img.alt = "Photo shows when you're back online"; }));
+}
+const jobPhotos = j => (S.photos || []).filter(p => p.job_id === j.id).sort((a, b) => (a.kind === "estimate" ? 0 : 1) - (b.kind === "estimate" ? 0 : 1));
+function netState() {
+  const off = !navigator.onLine;
+  $("netbar").hidden = !off;
+  $("netbar").innerHTML = off ? `${icon("offline")}<span><b>Offline.</b> Showing jobs saved ${S.offlineSince ? new Date(S.offlineSince).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) : "on this device"}. New jobs, photos, payments and stage changes upload when you're back online.</span>` : "";
+  pendingBar();
+}
+
+// keep fresh when coming back to the tab (someone else may have changed something)
+document.addEventListener("visibilitychange", async () => {
+  if (document.visibilityState !== "visible") return;
+  if (dayChanged()) return;
+  if (!S.account || $("appView").hidden) return;
+  if (!$("overlay").hidden || document.activeElement?.matches("input,textarea,select")) return;
+  await reload(); route(true);
+});
+let curDay = new Date().toDateString();
+function dayChanged() {
+  if (new Date().toDateString() === curDay) return false;
+  const oldISO = todayISO(); curDay = new Date().toDateString(); K.refreshToday(); const nowISO = todayISO();
+  document.querySelectorAll('#modal input[type=date]').forEach(i => { if (i.max === oldISO) i.max = nowISO; if (i.value === oldISO && !modalDirty) i.value = nowISO; });
+  if (modalDirty && document.querySelector("#modal input[type=date]")) toast("It's past midnight. Check the date before you save.");
+  if (!$("appView").hidden && $("overlay").hidden) route(true);
+  return false;
+}
+setInterval(dayChanged, 60000);
+window.addEventListener("offline", () => netState());
+window.addEventListener("online", async () => { netState(); if (!S.account) return; toast("Back online. Updating jobs…"); await flushQueue(); await reload(); netState(); route(true); });
+setInterval(() => { if (navigator.onLine && queueCache.length && !flushing && !uploadPaused) flushQueue(); }, 30000);
+if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+let deferredInstall = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferredInstall = e; const b = document.getElementById("installBtn"); if (b) b.hidden = false; });
+
+// ================= routing =================
+const LEGAL = `<p class="legal">Private shop portal for Dale's Auto Body. Lien letters are drafts for Dale to review and sign. This is not legal advice. Kansas deadlines summarized November 2026 from K.S.A. 58-201 et seq., 8-1101 et seq., 60-1101 et seq. and Division of Vehicles forms.</p>`;
+const TOP = ["home", "jobs", "money", "customers", "settings"];
+const TAB_OF = { home: "home", jobs: "jobs", job: "jobs", money: "money", liens: "money", lien: "money", customers: "customers", customer: "customers", settings: "settings", help: "settings" };
+const TITLES = { home: "Today", jobs: "Jobs", job: "Job", money: "Money Owed", customers: "Customers", customer: "Customer", liens: "Lien Cases", lien: "Lien Case", settings: "Settings", help: "Help" };
+const LARGE = new Set(["home", "jobs", "money", "customers", "settings", "liens", "help"]);
+const ROUTE_KEY = "dab.route.v1";
+let curTab = null, tabState = {}, navStack = [], lastHash = location.hash, restoring = null;
+try { tabState = JSON.parse(localStorage.getItem("dab.tabs.v1") || "{}") || {}; } catch (e) { tabState = {}; }
+// reopen where you left off: last screen and scroll position
+function restoreRoute() {
+  if (location.hash && location.hash !== "#") return;
+  try { const r = JSON.parse(localStorage.getItem(ROUTE_KEY) || "null"); if (r && r.hash && r.hash.length > 1 && !/access_token|type=recovery/.test(r.hash)) { history.replaceState(null, "", r.hash); lastHash = r.hash; restoring = r; } } catch (e) { /* storage blocked */ }
+}
+let scrollSaveT;
+window.addEventListener("scroll", () => {
+  const nb = $("navbar"); if (nb) nb.classList.toggle("scrolled", window.scrollY > 40);
+  clearTimeout(scrollSaveT); scrollSaveT = setTimeout(() => { if ($("appView").hidden) return; try { localStorage.setItem(ROUTE_KEY, JSON.stringify({ hash: location.hash || "#home", y: Math.round(window.scrollY) })); } catch (e) { /* storage blocked */ } }, 300);
+}, { passive: true });
+window.addEventListener("hashchange", () => {
+  if (!$("confirmOverlay").hidden) confirmDone(null);
+  if (!$("actionOverlay").hidden) actionDone(null);
+  if (!$("overlay").hidden) {
+    if (modalDirty) { // Back with unsaved typing: stay put and ask first
+      const want = location.hash; history.replaceState(null, "", lastHash || "#home");
+      closeModal().then(() => { if ($("overlay").hidden) location.hash = want; });
+      return;
+    }
+    closeModal(true);
+  }
+  const h = location.hash || "#home";
+  if (navStack.length > 1 && navStack[navStack.length - 2] === h) navStack.pop(); else navStack.push(h);
+  if (navStack.length > 50) navStack = navStack.slice(-50);
+  lastHash = location.hash; route(false, true);
+});
+function parentOf(view) {
+  if (view === "job" || view === "customer") return curTab && curTab !== TAB_OF[view] ? curTab : TAB_OF[view] === "jobs" ? "jobs" : "customers";
+  return { lien: "liens", liens: "money", help: "settings" }[view] || "home";
+}
+function goBack() {
+  const [view] = (location.hash.slice(1) || "home").split("/");
+  if (navStack.length > 1) { history.back(); return; }
+  go(parentOf(view));
+}
+function navBar(view, id) {
+  const top = TOP.includes(view);
+  $("navTitle").textContent = TITLES[view] || "Today";
+  $("navbar").classList.toggle("hastitle-large", LARGE.has(view));
+  $("navbar").classList.toggle("scrolled", window.scrollY > 40);
+  $("navLead").innerHTML = top ? "" : `<button class="iconbtn backbtn" type="button" data-act="back" aria-label="Back">${icon("back")}</button>`;
+  let trail = "";
+  if (top) trail = `<button class="iconbtn only-compact" type="button" data-act="search" aria-label="Search">${icon("search")}</button>`;
+  if (view === "job" && jobById(id) && !jobById(id)._pending) trail = `<button class="btn plain" type="button" data-act="edit-job" data-id="${esc(id)}">Edit</button>`;
+  if (view === "customer" && cust(id)) trail = `<button class="btn plain" type="button" data-act="edit-customer" data-id="${esc(id)}">Edit</button>`;
+  $("navTrail").innerHTML = trail;
+}
+function route(keepScroll, fromNav) {
+  if ($("appView").hidden) return;
+  if (/type=recovery|access_token/.test(location.hash)) return;
+  const [view, id] = (location.hash.slice(1) || "home").split("/");
+  if (TOP.includes(view)) curTab = view; else if (!curTab || !fromNav) curTab = curTab || TAB_OF[view] || "home";
+  if (!navStack.length) navStack.push(location.hash || "#home");
+  tabState[curTab] = location.hash || "#" + curTab;
+  try { localStorage.setItem("dab.tabs.v1", JSON.stringify(tabState)); localStorage.setItem(ROUTE_KEY, JSON.stringify({ hash: location.hash || "#home", y: keepScroll ? Math.round(window.scrollY) : 0 })); } catch (e) { /* storage blocked */ }
+  document.querySelectorAll("[data-nav]").forEach(a => { if (a.dataset.nav === curTab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  const views = { home: renderHome, jobs: renderJobs, job: () => renderJob(id), money: renderMoney, customers: renderCustomers, customer: () => renderCustomer(id), liens: renderLiens, lien: () => renderLien(id), settings: renderSettings, help: renderHelp };
+  if (view !== "lien") currentLien = null;
+  navBar(views[view] ? view : "home", id);
+  (views[view] || renderHome)();
+  badges();
+  document.title = `${TITLES[view] || "Today"} · Dale's Shop`;
+  if (restoring) { const y = restoring.y || 0; restoring = null; requestAnimationFrame(() => window.scrollTo(0, y)); return; }
+  if (!keepScroll) { window.scrollTo(0, 0); if (fromNav) $("main").focus({ preventScroll: true }); }
+}
+const go = h => { if (location.hash === "#" + h) route(); else location.hash = h; };
+// tab bar: each tab remembers where you were; tapping the current tab goes back to its first screen
+document.addEventListener("click", e => {
+  const a = e.target.closest("a[data-nav]"); if (!a || e.metaKey || e.ctrlKey) return;
+  e.preventDefault();
+  const k = a.dataset.nav;
+  if (k === curTab) { go(k); return; }
+  curTab = k; const want = (tabState[k] || "#" + k).slice(1);
+  go(want);
+});
+
+// ================= search (one search for everything) =================
+const RECENT_KEY = "dab.recent.v1";
+const recentGet = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) || "[]") || []; } catch (e) { return []; } };
+const recentAdd = q => { q = q.trim(); if (q.length < 2) return; try { localStorage.setItem(RECENT_KEY, JSON.stringify([q, ...recentGet().filter(x => x.toLowerCase() !== q.toLowerCase())].slice(0, 6))); } catch (e) { /* storage blocked */ } };
+let searchHits = [], searchOn = 0;
+function searchResults(q) {
+  q = q.trim().toLowerCase();
+  if (q.length < 2) {
+    const recent = S.jobs.filter(j => j.status !== "paid").slice(0, 6);
+    return { title: recent.length ? "Open Jobs" : "", hits: recent.map(j => ({ kind: "Job", label: jobName(j), sub: [STAGE_LABEL[j.status], j.title].filter(Boolean).join(" · "), href: "job/" + j.id })) };
+  }
+  const digits = q.replace(/\D/g, ""); const hits = [];
+  S.customers.forEach(c => {
+    if (c.name.toLowerCase().includes(q) || (digits.length >= 3 && (c.phone || "").replace(/\D/g, "").includes(digits)) || (c.email || "").toLowerCase().includes(q))
+      hits.push({ kind: "Customer", label: c.name, sub: c.phone || c.email || "", href: "customer/" + c.id });
+  });
+  S.jobs.forEach(j => {
+    const v = j.vehicle || {}; const hay = [v.vin, v.plate, v.make, v.model, v.year, j.title, j.property?.address, j.insurance?.claim, j.insurance?.insurer].filter(Boolean).join(" ").toLowerCase();
+    if (hay.includes(q)) hits.push({ kind: "Job", label: jobName(j), sub: [STAGE_LABEL[j.status], j.title, v.vin, v.plate].filter(Boolean).join(" · "), href: "job/" + j.id });
+  });
+  S.liens.forEach(l => { if (lienLabel(l).toLowerCase().includes(q)) hits.push({ kind: "Lien Case", label: lienLabel(l), sub: l.status === "open" ? "Open" : "Closed", href: "lien/" + l.id }); });
+  return { title: "Results", hits: hits.slice(0, 12) };
+}
+function openSearch() {
+  openModal(`<h2>Search</h2>
+    <div class="field"><label class="sr" for="sq">Search jobs, customers, cars and plates</label><div class="clearable"><input id="sq" type="search" enterkeyhint="search" placeholder="Search jobs, customers, plates, VINs" autocomplete="off" autofocus data-nodirty role="combobox" aria-expanded="true" aria-controls="sqList" aria-autocomplete="list"><button class="clearx" type="button" id="sqClear" aria-label="Clear search text" hidden>${icon("xcircle")}</button></div></div>
+    <div id="sqRecent"></div>
+    <div id="sqList" class="srows" role="listbox" aria-label="Results"></div>`);
+  const drawRecent = () => {
+    const r = recentGet(); const q = val("sq");
+    $("sqRecent").innerHTML = !q && r.length ? `<div class="srtitle"><span>Recent Searches</span><button class="linkbtn" type="button" id="sqClearRecent">Clear</button></div><div class="list">${r.map(x => `<button class="row" type="button" data-recent="${esc(x)}"><span class="lead">${icon("clock")}<span class="t" style="font-weight:500">${esc(x)}</span></span></button>`).join("")}</div>` : "";
+    const cr = $("sqClearRecent"); if (cr) cr.onclick = () => { try { localStorage.removeItem(RECENT_KEY); } catch (e) { /* blocked */ } drawRecent(); $("sq").focus(); };
+    $("sqRecent").querySelectorAll("[data-recent]").forEach(b => b.onclick = () => { $("sq").value = b.dataset.recent; draw(); $("sq").focus(); });
+  };
+  const draw = () => {
+    const q = val("sq"); const r = searchResults(q); searchHits = r.hits; searchOn = 0;
+    $("sqClear").hidden = !$("sq").value;
+    $("sqList").innerHTML = (r.title && searchHits.length ? `<div class="srtitle" role="presentation">${esc(r.title)}</div>` : "") + (searchHits.length
+      ? `<div class="list">${searchHits.map((h, i) => `<a href="#${h.href}" class="srow ${i === 0 && q ? "on" : ""}" role="option" id="sqo${i}" aria-selected="${i === 0 && !!q}" data-act="close" data-q="1"><span style="min-width:0"><span class="k">${esc(h.kind)}</span><span style="display:block;font-weight:600">${esc(h.label)}</span>${h.sub ? `<span class="s">${esc(h.sub)}</span>` : ""}</span>${chev()}</a>`).join("")}</div>`
+      : q.trim().length >= 2 ? `<div class="empty">No results for “${esc(q)}”. Try part of a name, the last 4 digits of a phone number, or the VIN.</div>` : "");
+    $("sq").setAttribute("aria-activedescendant", searchHits.length && q ? "sqo0" : "");
+    drawRecent();
+  };
+  $("sq").addEventListener("input", draw);
+  $("sqClear").addEventListener("click", () => { $("sq").value = ""; draw(); $("sq").focus(); });
+  $("sqList").addEventListener("click", e => { if (e.target.closest("[data-q]")) recentAdd(val("sq")); }, true);
+  $("sq").addEventListener("keydown", e => {
+    if (e.key === "Enter" && searchHits[searchOn]) { e.preventDefault(); recentAdd(val("sq")); const h = searchHits[searchOn].href; closeModal(true).then(() => go(h)); }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault(); if (!searchHits.length) return;
+      searchOn = (searchOn + (e.key === "ArrowDown" ? 1 : -1) + searchHits.length) % searchHits.length;
+      $("sqList").querySelectorAll(".srow").forEach((a, i) => { a.classList.toggle("on", i === searchOn); a.setAttribute("aria-selected", i === searchOn); });
+      $("sq").setAttribute("aria-activedescendant", "sqo" + searchOn);
+    }
+  });
+  draw();
+}
+
+// ================= TODAY: to-do list =================
+const dollars = n => "$" + Math.round(+n || 0).toLocaleString("en-US");
+function buildTasks() {
+  const T = [];
+  S.liens.filter(l => l.status === "open").forEach(l => {
+    const c = lienData(l); const n = guidedNext(c); if (!n) return;
+    const st = n.date ? K.status(c, n) : null; const days = n.date ? K.daysFrom(n.date) : null;
+    T.push({ rank: days == null ? 50 : days < 0 ? 0 : days <= 7 ? 5 : 40, cls: days != null && days < 0 ? "urgent" : days != null && days <= 7 ? "soon" : "",
+      t: `Lien case: ${n.title}`, s: `${lienLabel(l)}${n.date ? ` · due ${K.fmt(n.date)}` : ""}`, chip: st,
+      acts: [{ label: "Open Lien Case", href: "lien/" + l.id }] });
+  });
+  S.jobs.forEach(j => {
+    if (j._pending) return;
+    const c = cust(j.customer_id); const who = c?.name || "No customer";
+    if (owes(j)) {
+      const a = ageDays(j) ?? 0, lien = openLien(j.id), rem = daysSince(j.last_reminded_on);
+      const remTxt = rem != null ? ` · last reminder ${rem === 0 ? "today" : plural(rem, "day") + " ago"}` : " · no reminder sent yet";
+      if (a >= 30 && !lien) T.push({ rank: 10, cls: "urgent", t: `${who} owes ${money(balance(j)).replace(/\s/g, " ")}`, s: `${vehicleText(j)} · ${plural(a, "day")} since the invoice${remTxt}`,
+        acts: [{ label: "Send Reminder…", act: "remind", id: j.id }, { label: "Start Lien Case…", act: "start-lien", id: j.id }] });
+      else if (a >= 14 && !lien && (rem == null || rem >= 7)) T.push({ rank: 20, cls: "soon", t: `Remind ${who} about ${money(balance(j))}`, s: `${vehicleText(j)} · ${plural(a, "day")} unpaid${remTxt}`,
+        acts: [{ label: "Send Reminder…", act: "remind", id: j.id }, { label: "Add Payment…", act: "pay", id: j.id }] });
+    }
+    if (j.status === "estimate" && j.approved_at) T.push({ rank: 8, cls: "easy", t: `${who} approved the estimate`, s: `${vehicleText(j)}${+j.amount ? " · " + money(j.amount) : ""} · approved ${K.fmt(new Date(j.approved_at))}. Call them to bring it in.`,
+      acts: [{ label: "Start Work", act: "stage-start", id: j.id }, ...(c?.phone ? [{ label: "Call", tel: c.phone }] : [])] });
+    if (j.status === "done") T.push({ rank: 15, cls: "easy", t: `Invoice ${who}`, s: `${vehicleText(j)} · work done ${j.completed_on ? K.fmt(K.D(j.completed_on)) : ""}${+j.amount ? ` · ${money(j.amount)}` : " · no price entered yet"}`,
+      acts: [{ label: "Create Invoice…", act: "stage-invoice", id: j.id }, { label: "Open Job", href: "job/" + j.id }] });
+    const age = daysSince(j.created_at?.slice(0, 10)) ?? 0;
+    if (j.status === "estimate" && !j.approved_at && age >= 14) T.push({ rank: 60, cls: "", t: `Follow up on ${who}'s estimate`, s: `${vehicleText(j)} · estimate is ${plural(age, "day")} old`,
+      acts: [{ label: "Open Job", href: "job/" + j.id }] });
+  });
+  return T.sort((a, b) => a.rank - b.rank);
+}
+const TASK_ICON = { urgent: "exclam", soon: "clock", easy: "checkcircle", "": "clock" };
+function taskHtml(t) {
+  const btn = a => a.href ? `<a class="btn sm" href="#${a.href}">${esc(a.label)}</a>` : a.tel ? `<a class="btn sm" href="tel:${esc(a.tel.replace(/[^\d+]/g, ""))}">${icon("phone")}${esc(a.label)}</a>` : `<button class="btn sm" type="button" data-act="${a.act}" data-id="${a.id}">${esc(a.label)}</button>`;
+  return `<div class="task ${t.cls}"><div class="t">${icon(TASK_ICON[t.cls] || "clock")}<span>${esc(t.t)}</span></div><div class="s">${esc(t.s)}${t.chip ? ` <span class="chip ${t.chip.cls}">${esc(t.chip.txt)}</span>` : ""}</div>
+    <div class="acts">${t.acts.map(btn).join("")}</div></div>`;
+}
+let showAllTasks = false;
+let tipOff = false; try { tipOff = !!localStorage.getItem("dab.tipoff"); } catch (e) { /* private mode */ }
+const DRAFT_KEY = "dab.draft.newjob.v1";
+const draftGet = () => { try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null"); return d && d.accountId === S.account?.id ? d : null; } catch (e) { return null; } };
+const draftClear = () => { try { localStorage.removeItem(DRAFT_KEY); } catch (e) { /* blocked */ } };
+function renderHome() {
+  const T = buildTasks();
+  const inShop = S.jobs.filter(j => j.status === "in_progress").length;
+  const owed = S.jobs.filter(owes); const owedTotal = owed.reduce((a, j) => a + balance(j), 0);
+  const unb = S.jobs.filter(unbilled);
+  const old = owed.filter(j => (ageDays(j) ?? 0) > 90);
+  const big = document.documentElement.classList.contains("big");
+  const draft = draftGet();
+  const summary = [T.length ? plural(T.length, "thing") + (T.length === 1 ? " needs" : " need") + " you" : "Nothing needs you", plural(inShop, "car") + " in the shop"].join(" · ");
+  $("main").innerHTML = `
+    <div class="pagehead"><h1 class="large">Today</h1><p class="lede">${esc(K.longFmt ? K.longFmt(K.TODAY) : K.fmt(K.TODAY))} · ${esc(summary)}</p></div>
+    <div class="quick">
+      <button class="btn primary big" type="button" data-act="new-job">${icon("plus")}Add Job</button>
+      <button class="btn big" type="button" data-act="pay-pick">${icon("money")}Add Payment</button>
+    </div>
+    ${draft ? `<div class="list"><button class="row" type="button" data-act="new-job"><span class="lead">${icon("pencil")}<span><span class="t">Unsaved new job</span><span class="s" style="display:block">${esc([draft.f?.ajName, draft.f?.ajCar].filter(Boolean).join(" · ") || "Started " + new Date(draft.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }))}</span></span></span>${chev("Continue")}</button></div>` : ""}
+    <div class="today">
+      <section class="group" aria-labelledby="todoH"><h2 class="ghead" id="todoH">Needs You ${T.length ? `<span class="count">${T.length}</span>` : ""}</h2>
+        <div class="todo">${T.length ? T.slice(0, showAllTasks ? T.length : 10).map(taskHtml).join("") : !S.jobs.length ? `<div class="allclear"><div class="ok"><span class="okbig">${icon("check")}</span><span>No jobs yet.</span></div><div class="hint">When a car comes in, add it as a job. Anything you need to do shows up here.</div><button class="btn" type="button" data-act="new-job">${icon("plus")}Add Job</button></div>` : `<div class="allclear"><div class="ok"><span class="okbig">${icon("check")}</span><span>You're all caught up.</span></div><div class="hint">Nothing needs you right now.</div></div>`}</div>
+        ${T.length > 10 ? `<div><button class="btn" type="button" data-act="all-tasks">${showAllTasks ? "Show Top 10" : `Show All ${T.length}`}</button></div>` : ""}</section>
+      <div style="display:grid;gap:24px;align-content:start;min-width:0">
+        <section class="group" aria-labelledby="glanceH"><h2 class="ghead" id="glanceH">At a Glance</h2>
+          <div class="list">
+            <a class="row" href="#jobs"><span class="lead">${icon("car")}<span class="t">In the shop</span></span>${chev(`<span class="v strong">${inShop}</span>`)}</a>
+            <a class="row" href="#money"><span class="lead">${icon("money")}<span class="t">Owed to you</span></span>${chev(`<span class="v strong num">${money(owedTotal)}</span>`)}</a>
+            <a class="row" href="#money"><span class="lead">${icon("doc")}<span class="t">Not invoiced yet</span></span>${chev(`<span class="v strong">${unb.length}</span>`)}</a>
+            <a class="row" href="#money"><span class="lead">${icon(old.length ? "exclam" : "clock")}<span class="t">Over 90 days unpaid</span></span>${chev(`<span class="v strong" ${old.length ? 'style="color:var(--red)"' : ""}>${old.length}</span>`)}</a>
+          </div></section>
+        ${!big && !tipOff ? `<div class="tip"><div><div class="t">Text hard to read?</div><div class="hint">Turn on Larger Text to make every word and button bigger. It's also in Settings.</div></div><button class="iconbtn" type="button" data-act="tip-off" aria-label="Dismiss tip">${icon("close")}</button><div class="acts"><button class="btn sm" type="button" data-act="big-text">Turn On Larger Text</button></div></div>` : ""}
+      </div>
+    </div>`;
+}
+
+// ================= JOBS =================
+const JOB_GROUPS = [
+  { key: "estimate", title: "Estimates", hint: "Waiting on a yes.", f: j => j.status === "estimate" },
+  { key: "in_progress", title: "In Shop", hint: "Being worked on now.", f: j => j.status === "in_progress" },
+  { key: "done", title: "Work Done", hint: "Ready to invoice.", f: j => j.status === "done" },
+  { key: "invoiced", title: "Invoiced", hint: "Waiting on payment.", f: j => j.status === "invoiced" }
+];
+const CARD_ACTION = {
+  estimate: { label: "Start Work", act: "stage-start" },
+  in_progress: { label: "Mark Work Done…", act: "stage-done" },
+  done: { label: "Create Invoice…", act: "stage-invoice" },
+  invoiced: { label: "Add Payment…", act: "pay" }
+};
+function jobCard(j, byCar) {
+  const c = cust(j.customer_id); const ph = jobPhotos(j)[0]; const a = CARD_ACTION[j.status];
+  const work = j.title && j.title !== "Estimate" ? j.title : "";
+  const amt = +j.amount ? `<span class="num">${j.status === "invoiced" ? money(balance(j)) + " owed" : money(j.amount)}</span>` : "";
+  return `<div class="jrow" data-href="job/${j.id}">
+    <div class="jthumb">${ph ? `<img data-photo="${ph.id}" alt="">` : icon("car")}</div>
+    <div class="jmain" style="min-width:0"><a class="jname" href="#job/${j.id}">${esc(byCar ? vehicleText(j) : c?.name || "No customer")}</a><div class="jcar">${esc(byCar ? work || STAGE_LABEL[j.status] : vehicleText(j))}</div>${!byCar && work ? `<div class="jwork">${esc(work)}</div>` : ""}
+      <div class="jmeta">${j._pending ? `<span class="chip ${j._error ? "over" : "soon"}">${j._error ? icon("exclam") + "Couldn't upload" : icon("clock") + "Waiting to upload"}</span>` : j.status === "estimate" && j.approved_at ? `<span class="chip done">${icon("check")}Approved</span>` : j.status === "invoiced" || j.status === "paid" ? stageChip(j) : ""}${amt}</div></div>
+    ${chev()}
+    ${a && !j._pending ? `<button class="btn sm jgo" type="button" data-act="${a.act}" data-id="${j.id}">${a.label}</button>` : ""}
+  </div>`;
+}
+function jobRows(list, empty, byCar) {
+  if (!list.length) return empty ? `<div class="empty">${empty}</div>` : "";
+  return `<div class="list">${list.map(j => jobCard(j, byCar)).join("")}</div>`;
+}
+function renderJobs() {
+  const paid = S.jobs.filter(j => j.status === "paid");
+  const wo = S.jobs.filter(writtenOff);
+  const active = S.jobs.filter(j => j.status !== "paid" && !writtenOff(j));
+  $("main").innerHTML = `
+    <div class="pagehead"><h1 class="large">Jobs</h1><p class="lede">${plural(active.length, "open job")}${paid.length ? ` · ${paid.length} paid` : ""}</p></div>
+    <div class="quick"><button class="btn primary big addjob" type="button" data-act="new-job">${icon("plus")}Add Job</button></div>
+    ${!S.jobs.length ? `<div class="allclear"><div class="ok"><span class="okbig">${icon("car")}</span><span>No jobs yet.</span></div><div class="hint">Tap Add Job when a car comes in.</div></div>` : `
+    <div class="board cols4">${JOB_GROUPS.map(g => { const list = active.filter(g.f);
+      return `<section class="group lane" aria-labelledby="lane-${g.key}"><h2 class="ghead" id="lane-${g.key}">${esc(g.title)} <span class="count">${list.length}</span></h2><p class="gfoot">${esc(g.hint)}</p>
+        ${list.length ? jobRows(list) : `<div class="list"><div class="empty">None right now.</div></div>`}</section>`; }).join("")}</div>`}
+    ${wo.length ? `<details class="panel"><summary>Written Off · ${wo.length}</summary><div class="inner"><p class="hint" style="margin:0 0 10px">Invoices you stopped collecting (lien case closed without payment). To try again, open the job, open its lien case, then tap Reopen Case.</p>${jobRows(wo)}</div></details>` : ""}
+    ${paid.length ? `<details class="panel"><summary>Paid Jobs · ${paid.length}</summary><div class="inner">${jobRows(paid.slice(0, 100))}${paid.length > 100 ? `<p class="hint" style="margin:10px 0 0">Showing the newest 100. Use Search to find older ones.</p>` : ""}</div></details>` : ""}`;
+  fillPhotos($("main"));
+}
+
+function nextJobAction(j) {
+  if (j.status === "estimate") return { title: j.approved_at ? "Approved. Ready to start?" : "Waiting on the customer", label: "Start Work", act: "stage-start", help: j.approved_at ? "Tap Start Work when the car is in the bay and you're starting on it." : "Send the estimate so they can approve it. When you start the work, tap Start Work." };
+  if (j.status === "in_progress") return { title: "Work in progress", label: "Mark Work Done…", act: "stage-done", help: "Tap when the repair is finished and the car is ready to go." };
+  if (j.status === "done") return { title: "Ready to invoice", label: "Create Invoice…", act: "stage-invoice", help: +j.amount ? `Price so far: ${money(j.amount)}. Check the price, then print, text or email the invoice.` : "Enter the price, then print, text or email the invoice." };
+  if (writtenOff(j)) return { title: "Written off", label: "Add Payment…", act: "pay", help: `You closed the lien case without payment, so this ${money(balance(j))} isn't counted in Money Owed. If they pay, add the payment. To try collecting again, open the lien case and tap Reopen Case.` };
+  if (j.status === "invoiced") return { title: "Waiting on payment", label: "Add Payment…", act: "pay", help: (ageDays(j) ?? 0) >= 14 ? `Invoiced ${plural(ageDays(j) ?? 0, "day")} ago. A reminder usually helps.` : "Add a payment when they pay, even part of it." };
+  return null;
+}
+function trackHtml(j) {
+  const idx = STAGES.findIndex(s => s.k === j.status);
+  return `<ol class="track" aria-label="Job progress">${STAGES.map((s, i) => `<li class="${i < idx || j.status === "paid" ? "done" : i === idx ? "now" : ""}" ${i === idx ? 'aria-current="step"' : ""}><span class="dot" aria-hidden="true">${i < idx || j.status === "paid" ? "✓" : i + 1}</span><span class="tl">${s.k === "done" ? `<span class="lg">${s.label}</span><span class="sh">Done</span>` : s.k === "in_progress" ? `<span class="lg">${s.label}</span><span class="sh">Shop</span>` : s.label}</span>${i < idx || j.status === "paid" ? '<span class="sr">(done)</span>' : ""}</li>`).join("")}</ol>`;
+}
+const telHref = p => "tel:" + String(p || "").replace(/[^\d+]/g, "");
+function renderJob(id) {
+  const j = jobById(id);
+  if (!j) { $("main").innerHTML = `<div class="allclear"><div class="ok"><span>This job isn't here anymore.</span></div><div class="hint">It may have been deleted on another device.</div><a class="btn" href="#jobs">Show All Jobs</a></div>`; return; }
+  if (j._pending) {
+    const c0 = cust(j.customer_id);
+    $("main").innerHTML = `
+      <div class="head"><p class="eyebrow">${esc(c0?.name || "No customer")}</p><h1 class="title1">${esc(vehicleText(j))}</h1><div class="small">${esc(j.title || "")}</div></div>
+      <div class="notice ${j._error ? "bad" : ""}"><div class="ni">${icon(j._error ? "exclam" : "clock")}<span>${j._error ? `This job couldn't upload: ${esc(j._error)}` : `Saved on this device. ${navigator.onLine ? "Uploading now." : "It uploads when you're back online."} You can change it after it uploads.`}</span></div>${j._error ? `<div><button class="btn sm" type="button" data-act="retry-queue">Try Again</button></div>` : ""}</div>
+      ${photoBox(j, true)}`;
+    fillPhotos($("main")); return;
+  }
+  const c = cust(j.customer_id); const idx = STAGES.findIndex(s => s.k === j.status);
+  const nx = nextJobAction(j); const lien = openLien(j.id); const anyLien = S.liens.find(l => l.job_id === j.id);
+  const pays = jobPays(j); const a = ageDays(j);
+  const v = j.vehicle || {}, p = j.property || {};
+  const isEst = j.status === "estimate"; const kind = docKind(j);
+  const billed = ["invoiced", "paid"].includes(j.status);
+  const amtLabel = j.status === "paid" ? "Paid in full" : writtenOff(j) ? "Written off" : billed ? "Still owed" : isEst ? "Estimate" : "Price";
+  const amtVal = !+j.amount ? "No price yet" : j.status === "paid" ? money(j.amount) : billed ? money(balance(j)) : money(j.amount);
+  const sendRow = isEst ? { label: "Send Estimate…" } : j.status === "invoiced" ? { label: "Send Invoice…" } : null;
+  $("main").innerHTML = `
+    <div class="head"><p class="eyebrow">${c ? `<a href="#customer/${c.id}">${esc(c.name)}</a>` : "No customer"}</p><h1 class="title1">${esc(vehicleText(j))}</h1>${j.title ? `<div class="small">${esc(j.title)}</div>` : ""}
+      <div class="amountline" style="margin-top:8px"><span class="n">${amtVal}</span><span class="l">${amtLabel}</span></div></div>
+    ${trackHtml(j)}
+    ${j.approved_at && isEst ? `<div class="notice good"><div class="ni">${icon("checkcircle")}<span>${esc(j.approved_name || "The customer")} approved the estimate on ${esc(K.fmt(new Date(j.approved_at)))}.</span></div></div>` : ""}
+    ${nx ? `<div class="nextcard ${j.status === "invoiced" && (a ?? 0) >= 30 ? "urgent" : ""}"><p class="eyebrow">Next Step</p><div class="title3">${esc(nx.title)}</div><div class="hint">${esc(nx.help)}</div>
+      <div class="row2"><button class="btn primary big" type="button" data-act="${nx.act}" data-id="${j.id}">${esc(nx.label)}</button></div>
+      ${idx > 0 ? `<div><button class="linkbtn" type="button" data-act="stage-back" data-id="${j.id}">${icon("undo")}Move Back to ${STAGE_LABEL[STAGES[idx - 1].k]}</button></div>` : ""}</div>`
+    : `<div class="nextcard good"><p class="eyebrow">${icon("checkcircle")}All Done</p><div class="title3">Paid in full${j.paid_on ? " on " + esc(K.fmt(K.D(j.paid_on))) : ""}</div><div class="hint">Nothing left to do on this job.${anyLien ? " Its lien case is closed. Print the release from the lien case and give it to them." : ""} Marked paid by mistake? Void the payment below.</div></div>`}
+    <div class="list" aria-label="Job actions">
+      <button class="row" type="button" data-act="invoice" data-id="${j.id}"><span class="lead">${icon("doc", "icon tint")}<span class="t">View ${kind}</span></span>${chev()}</button>
+      ${sendRow ? `<button class="row" type="button" data-act="cust-link" data-id="${j.id}" data-busy="Opening…"><span class="lead">${icon("share", "icon tint")}<span class="t">${sendRow.label}</span></span>${chev()}</button>` : ""}
+      ${owes(j) ? `<button class="row" type="button" data-act="remind" data-id="${j.id}"><span class="lead">${icon("message", "icon tint")}<span style="min-width:0"><span class="t">Send Reminder…</span><span class="s" style="display:block">${j.last_reminded_on ? "Last sent " + esc(K.fmt(K.D(j.last_reminded_on))) : "No reminder sent yet"}</span></span></span>${chev()}</button>` : ""}
+      ${c?.phone ? `<a class="row" href="${esc(telHref(c.phone))}"><span class="lead">${icon("phone", "icon tint")}<span class="t">Call ${esc(c.name.split(" ")[0])}</span></span><span class="v selectable">${esc(c.phone)}</span></a>` : ""}
+      ${lien ? `<a class="row" href="#lien/${lien.id}"><span class="lead">${icon("doc", "icon tint")}<span class="t">Lien Case</span></span>${chev('<span class="chip over">Open</span>')}</a>` : anyLien ? `<a class="row" href="#lien/${anyLien.id}"><span class="lead">${icon("doc", "icon tint")}<span class="t">Lien Case</span></span>${chev('<span class="chip done">Closed</span>')}</a>` : ""}
+      ${owes(j) && !lien ? `<button class="row" type="button" data-act="start-lien" data-id="${j.id}"><span class="lead">${icon("doc", "icon tint")}<span class="t">Start Lien Case…</span></span>${chev()}</button>` : ""}
+    </div>
+    <div class="twocol">
+      <section class="group" aria-labelledby="moneyH"><h2 class="ghead" id="moneyH">Money</h2>
+        <div class="box">
+          <dl class="kv"><dt>${isEst ? "Estimate" : "Price"}</dt><dd class="num">${+j.amount ? money(j.amount) : `<button class="linkbtn" type="button" data-act="edit-job" data-id="${j.id}">Add Price</button>`}</dd>
+            <dt>Paid</dt><dd class="num">${money(j.amount_paid)}</dd>${billed ? `<dt>Still owed</dt><dd class="num"><b>${money(balance(j))}</b></dd>` : ""}
+            ${j.last_reminded_on ? `<dt>Last reminder</dt><dd>${esc(K.fmt(K.D(j.last_reminded_on)))}</dd>` : ""}</dl>
+          <div>${pays.length ? pays.map(pm => `<div class="pay ${pm.voided ? "void" : ""}"><div><b class="num">${money(pm.amount)}</b> · ${esc(METHODS[pm.method] || "")}<div class="small">${esc(K.fmt(K.D(pm.paid_on)))}${pm.note ? " · " + esc(pm.note) : ""}${pm.voided ? " · Voided" : ""}</div></div>
+            ${pm.voided ? "" : pm._pending ? `<span class="chip soon">${icon("clock")}Waiting to upload</span>` : `<button class="btn sm destructive" type="button" data-act="void-pay" data-id="${pm.id}">Void…</button>`}</div>`).join("") : `<div class="hint">No payments yet.</div>`}</div>
+          ${j.status !== "paid" && nx?.act !== "pay" ? `<div><button class="btn" type="button" data-act="pay" data-id="${j.id}">${icon("plus")}Add Payment…</button></div>` : ""}
+        </div></section>
+      <section class="group" aria-labelledby="detH"><h2 class="ghead" id="detH">Details</h2>
+        <div class="box"><dl class="kv">
+          <dt>Customer</dt><dd>${c ? `<a href="#customer/${c.id}">${esc(c.name)}</a>` : "None"}</dd>
+          ${j.kind === "property" ? `<dt>Address</dt><dd>${esc(p.address || "—")}</dd><dt>County</dt><dd>${esc(p.county || "—")}</dd>`
+          : `<dt>${j.kind === "equipment" ? "Equipment" : "Car"}</dt><dd>${esc([v.year, v.make, v.model].filter(Boolean).join(" ") || "—")}</dd><dt>${j.kind === "equipment" ? "Serial" : "VIN"}</dt><dd class="mono">${esc(v.vin || "—")}</dd><dt>Plate</dt><dd>${esc(v.plate || "—")}</dd>`}
+          <dt>Work</dt><dd>${esc(j.title || "—")}${j.description ? `<div class="small">${esc(j.description)}</div>` : ""}</dd>
+          ${j.insurance && (j.insurance.insurer || j.insurance.claim) ? `<dt>Insurance</dt><dd>${esc([j.insurance.insurer, j.insurance.claim && "Claim #" + j.insurance.claim].filter(Boolean).join(" · "))}${j.insurance.adjuster ? `<div class="small">Adjuster: ${esc([j.insurance.adjuster, j.insurance.adjuster_phone].filter(Boolean).join(" · "))}</div>` : ""}${+j.insurance.deductible ? `<div class="small">Deductible: ${money(j.insurance.deductible)}</div>` : ""}</dd>` : ""}
+          ${j.completed_on ? `<dt>Work done</dt><dd>${esc(K.fmt(K.D(j.completed_on)))}</dd>` : ""}${j.invoiced_on ? `<dt>Invoiced</dt><dd>${esc(K.fmt(K.D(j.invoiced_on)))}</dd>` : ""}
+        </dl><div><button class="btn" type="button" data-act="edit-job" data-id="${j.id}">${icon("pencil")}Edit Details…</button></div></div></section>
+    </div>
+    ${photoBox(j, false)}
+    ${lien ? `<div class="list"><div class="row"><span class="lead">${icon("trash")}<span><span class="t" style="color:var(--label-2)">Delete Job</span><span class="s" style="display:block">This job has an open lien case. Close the lien case first, then you can delete the job.</span></span></span></div></div>`
+    : `<details class="dangerzone"><summary>${icon("trash")}Delete Job…</summary><div style="display:grid;gap:12px"><div class="hint">Only if it was added by mistake. Payments on it are deleted too. This can't be undone.</div><div><button class="btn destructive" type="button" data-act="del-job" data-id="${j.id}">${icon("trash")}Delete Job</button></div></div></details>`}`;
+  fillPhotos($("main"));
+}
+
+// ---- add a job: one simple sheet; what you type is kept as a draft until you save or discard it ----
+const WORK_CHIPS = ["Collision repair", "Paint", "Dent repair", "Bumper", "Rust repair", "Frame", "Upholstery", "Interior"];
+const AJ_FIELDS = ["ajName", "ajPhone", "ajCar", "ajWork", "ajAmt", "ajVin", "ajPlate", "ajEmail", "ajAddr", "ajIns", "ajClaim", "ajNotes"];
+let AJ = null;
+function parseCar(s) {
+  s = String(s || "").trim().replace(/\s+/g, " ");
+  let m = s.match(/^((?:19|20)\d{2})\s+(\S+)\s*(.*)$/); if (m) return { year: m[1], make: m[2], model: m[3] };
+  m = s.match(/^(\S+)\s*(.*?)\s+((?:19|20)\d{2})$/); if (m) return { year: m[3], make: m[1], model: m[2] };
+  m = s.match(/^(\S+)\s*(.*)$/); return m ? { year: "", make: m[1], model: m[2] } : { year: "", make: "", model: "" };
+}
+function saveDraft() {
+  if (!AJ || !$("ajForm")) return;
+  const f = {}; AJ_FIELDS.forEach(k => { if ($(k)) f[k] = $(k).value; });
+  const any = AJ_FIELDS.some(k => (f[k] || "").trim()) || AJ.start;
+  try { if (any) localStorage.setItem(DRAFT_KEY, JSON.stringify({ at: Date.now(), accountId: S.account.id, f, start: AJ.start, customerId: AJ.customerId })); } catch (e) { /* storage full or blocked */ }
+}
+function newJob(preCustomerId) {
+  const draft = !preCustomerId ? draftGet() : null;
+  AJ = { customerId: preCustomerId || draft?.customerId || null, photos: [], start: draft?.start || null };
+  if (AJ.customerId && !cust(AJ.customerId)) AJ.customerId = null;
+  const pc = AJ.customerId ? cust(AJ.customerId) : null;
+  const sv = k => esc(draft?.f?.[k] || "");
+  openModal(`<form id="ajForm" novalidate><div style="display:grid;gap:18px">
+    <h2>New Job</h2>
+    ${draft ? `<div class="notice"><div class="ni">${icon("pencil")}<span>Your unsaved job from ${esc(new Date(draft.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }))} is filled in below.</span></div><div><button class="btn sm" type="button" id="ajFresh">Start Over</button></div></div>` : ""}
+    <div class="field"><span class="flabel req" id="ajHereL">Stage</span>
+      <div class="seg" role="radiogroup" aria-labelledby="ajHereL" id="ajHere"><button type="button" role="radio" data-ajstart="estimate" aria-checked="${AJ.start === "estimate"}">Estimate</button><button type="button" role="radio" data-ajstart="in_progress" aria-checked="${AJ.start === "in_progress"}">In Shop</button></div>
+      <div class="hint">Pick In Shop if you're starting the work now.</div></div>
+    <div class="field" id="ajCustField"><label class="req" for="ajName">Customer name</label>
+      <input id="ajName" autocomplete="off" autocapitalize="words" enterkeyhint="next" value="${pc ? esc(pc.name) : sv("ajName")}" ${pc ? "readonly" : ""} placeholder="First and last name">
+      <div class="sugg" id="ajSugg" hidden></div>
+      <div id="ajPicked">${pc ? ajPickedHtml(pc) : ""}</div></div>
+    <div class="field" id="ajPhoneField" ${pc ? "hidden" : ""}><label for="ajPhone">Phone <span class="opt">(optional)</span></label><input id="ajPhone" type="tel" inputmode="tel" autocomplete="tel" enterkeyhint="next" value="${sv("ajPhone")}" placeholder="(913) 555-0100"></div>
+    <div class="field"><label class="req" for="ajCar">Car</label><input id="ajCar" placeholder="Year, make and model, like 2014 Ford F-150" autocomplete="off" autocapitalize="words" enterkeyhint="next" value="${sv("ajCar")}"><div class="hint" id="ajCarHint"></div></div>
+    <div class="field"><label for="ajWork">Work needed <span class="opt">(optional)</span></label><input id="ajWork" placeholder="Like rear bumper and paint" enterkeyhint="next" value="${sv("ajWork")}">
+      <div class="chips" role="group" aria-label="Add common work">${WORK_CHIPS.map(w => `<button type="button" class="chipbtn" data-ajchip="${esc(w)}">${icon("plus")}${esc(w)}</button>`).join("")}</div></div>
+    <div class="field"><label for="ajAmt">Price <span class="opt">(optional)</span></label>${moneyInput("ajAmt", draft?.f?.ajAmt ? parseMoney(draft.f.ajAmt) : "")}<div class="hint">Leave it blank if you don't know yet.</div></div>
+    <div class="field"><span class="flabel">Photos <span class="opt">(optional)</span></span>
+      <div class="hint">Photos you take are attached to this job.</div>
+      <div class="photobtns">${coarse ? `<label class="btn"><input type="file" accept="image/*" capture="environment" id="ajCam" hidden>${icon("camera")}Take Photo</label>
+        <label class="btn"><input type="file" accept="image/*" multiple id="ajPick" hidden>${icon("photo")}Choose Photos</label>`
+      : `<label class="btn"><input type="file" accept="image/*" multiple id="ajPick" hidden>${icon("photo")}Add Photos…</label><input type="file" id="ajCam" hidden>`}</div>
+      <div class="thumbs" id="ajThumbs"></div></div>
+    <details class="more" ${AJ_FIELDS.slice(5).some(k => draft?.f?.[k]) ? "open" : ""}><summary>More Details</summary><div class="grid" style="padding-top:12px">
+      <div class="field wide"><label for="ajVin">VIN <span class="opt">(optional)</span></label><input id="ajVin" autocapitalize="characters" spellcheck="false" autocomplete="off" value="${sv("ajVin")}" placeholder="17 characters, on the dash or door"></div>
+      <div class="field"><label for="ajPlate">Plate <span class="opt">(optional)</span></label><input id="ajPlate" autocapitalize="characters" autocomplete="off" value="${sv("ajPlate")}"></div>
+      <div class="field"><label for="ajEmail">Customer email <span class="opt">(optional)</span></label><input id="ajEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" value="${sv("ajEmail")}" placeholder="name@example.com"></div>
+      <div class="field wide"><label for="ajAddr">Customer mailing address <span class="opt">(optional)</span></label><input id="ajAddr" autocomplete="street-address" value="${sv("ajAddr")}" placeholder="Street, city, state ZIP"><div class="hint">Needed only for lien letters.</div></div>
+      <div class="field"><label for="ajIns">Insurance company <span class="opt">(optional)</span></label><input id="ajIns" value="${sv("ajIns")}" placeholder="If it's an insurance job"></div>
+      <div class="field"><label for="ajClaim">Claim number <span class="opt">(optional)</span></label><input id="ajClaim" value="${sv("ajClaim")}"></div>
+      <div class="field wide"><label for="ajNotes">Notes <span class="opt">(optional)</span></label><textarea id="ajNotes" rows="2">${sv("ajNotes")}</textarea></div></div></details>
+    <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit" data-busy="Saving…">Save</button></div>
+  </div></form>`, { onDiscard: draftClear });
+  if (draft) { modalDirty = true; if ($("ajCar").value) $("ajCar").dispatchEvent(new Event("input")); }
+  gateSave(() => !!AJ.start && !!val("ajName") && (!!val("ajCar") || !!val("ajVin")));
+  const name = $("ajName"), sugg = $("ajSugg");
+  name.addEventListener("input", () => {
+    if (AJ.customerId) return;
+    const q = name.value.trim().toLowerCase(); if (q.length < 2) { sugg.hidden = true; return; }
+    const hits = S.customers.filter(c => c.name.toLowerCase().includes(q)).slice(0, 5);
+    sugg.innerHTML = hits.map(c => `<button type="button" data-ajpick="${c.id}">${esc(c.name)} <span>${esc(c.phone || "")}</span></button>`).join("");
+    sugg.hidden = !hits.length;
+  });
+  $("ajCar").addEventListener("input", () => { const p = parseCar(val("ajCar")); $("ajCarHint").textContent = val("ajCar") ? [p.year && "Year " + p.year, p.make && "Make " + p.make, p.model && "Model " + p.model].filter(Boolean).join(" · ") : ""; });
+  $("ajVin").addEventListener("input", () => { const r = vinCheck(val("ajVin")); fieldErr("ajVin", r.ok ? "" : r.msg); fieldWarn("ajVin", r.ok ? r.warn || "" : ""); });
+  $("ajForm").addEventListener("input", saveDraft);
+  if ($("ajFresh")) $("ajFresh").addEventListener("click", async () => { draftClear(); modalDirty = false; await closeModal(true); newJob(); });
+  const onFiles = async files => {
+    for (const f of [...files]) {
+      if (AJ.photos.length >= 8) { toast("That's 8 photos. Add more from the job screen after you save."); break; }
+      try { AJ.photos.push({ pid: uuid(), kind: "estimate", blob: await shrinkImage(f) }); } catch (ex) { toast(ex.message); }
+    }
+    modalDirty = true; ajThumbs();
+  };
+  $("ajCam").addEventListener("change", e => { onFiles(e.target.files); e.target.value = ""; });
+  $("ajPick").addEventListener("change", e => { onFiles(e.target.files); e.target.value = ""; });
+  $("ajForm").addEventListener("submit", e => { e.preventDefault(); saveNewJob(e.submitter || $("modal").querySelector(".sh-trail button[type=submit]")); });
+}
+const ajPickedHtml = c => `<div class="row" style="padding:8px 0;min-height:0"><span class="small">Existing customer${c.phone ? " · " + esc(c.phone) : ""}</span><button class="linkbtn" type="button" data-act="aj-unpick">Change</button></div>`;
+function ajThumbs() {
+  $("ajThumbs").innerHTML = AJ.photos.map((p, i) => `<div class="thumb"><img src="${URL.createObjectURL(p.blob)}" alt="Photo ${i + 1}"><button type="button" class="x" data-ajrm="${i}" aria-label="Remove photo ${i + 1}"><span>${icon("close")}</span></button></div>`).join("");
+}
+function ajPick(id) {
+  const c = cust(id); if (!c) return; AJ.customerId = id;
+  $("ajName").value = c.name; $("ajName").readOnly = true; $("ajSugg").hidden = true; $("ajPhoneField").hidden = true;
+  $("ajPicked").innerHTML = ajPickedHtml(c);
+  fieldErr("ajName", ""); saveDraft(); if (modalGate) modalGate(); if (!coarse) $("ajCar").focus();
+}
+function ajUnpick() { AJ.customerId = null; $("ajName").readOnly = false; $("ajName").value = ""; $("ajPicked").innerHTML = ""; $("ajPhoneField").hidden = false; saveDraft(); if (modalGate) modalGate(); $("ajName").focus(); }
+async function saveNewJob(btn) {
+  let ok = true;
+  const nm = val("ajName"), phone = val("ajPhone"), car = parseCar(val("ajCar")), vin = vinCheck(val("ajVin")), amt = parseMoney(val("ajAmt")), email = val("ajEmail").toLowerCase();
+  if (!AJ.start) { fieldErr("ajHere", "Pick Estimate or In Shop."); ok = false; } else fieldErr("ajHere", "");
+  if (!nm) { fieldErr("ajName", "Enter the customer's name."); ok = false; } else fieldErr("ajName", "");
+  if (!AJ.customerId && !phoneOk(phone)) { fieldErr("ajPhone", "Enter a 10-digit phone number, or leave it blank."); ok = false; } else fieldErr("ajPhone", "");
+  if (!val("ajCar") && !vin.value) { fieldErr("ajCar", "Enter the car, like 2014 Ford F-150."); ok = false; } else fieldErr("ajCar", "");
+  if (car.year && (+car.year < 1900 || +car.year > new Date().getFullYear() + 1)) { fieldErr("ajCar", "Check the year. Use 4 digits, like 2014."); ok = false; }
+  if (Number.isNaN(amt)) { fieldErr("ajAmt", "Enter a dollar amount like 1250 or 1250.50, or leave it blank."); ok = false; } else fieldErr("ajAmt", "");
+  if (!vin.ok) { $("modal").querySelector("details.more").open = true; fieldErr("ajVin", vin.msg); ok = false; }
+  if (!emailOk(email)) { $("modal").querySelector("details.more").open = true; fieldErr("ajEmail", "Enter a full email address, like name@example.com."); ok = false; }
+  if (!ok) { const bad = $("modal").querySelector(".field.invalid input, .field.invalid button"); if (bad) { bad.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); if (!coarse || bad.tagName !== "INPUT") bad.focus({ preventScroll: true }); } return; }
+  // same name as an existing customer? ask instead of making a duplicate
+  if (!AJ.customerId) {
+    const d = phone.replace(/\D/g, "").slice(-10);
+    const m = S.customers.find(c => c.name.toLowerCase() === nm.toLowerCase() || (d.length === 10 && (c.phone || "").replace(/\D/g, "").endsWith(d)));
+    if (m) {
+      const same = await alertBox({ title: `Is this ${m.name}?`, body: `${esc(m.name)}${m.phone ? " (" + esc(m.phone) + ")" : ""} is already a customer.`, buttons: [{ label: `Use ${m.name.split(" ")[0]}`, value: "same", role: "default" }, { label: "Add New Customer", value: "new" }, { label: "Cancel", value: null, role: "cancel" }] });
+      if (same === null) return;
+      if (same === "same") { AJ.customerId = m.id; if (phone && !m.phone && navigator.onLine) await sb.from("shop_customers").update({ phone: fmtPhone(phone) }).eq("id", m.id); }
+    }
+  }
+  await busy(btn, async () => {
+    const jobId = uuid(); let customer = null; let customerId = AJ.customerId;
+    if (!customerId) { customerId = uuid(); customer = { id: customerId, account_id: S.account.id, name: nm, phone: fmtPhone(phone), email, address: val("ajAddr"), notes: "" }; }
+    const job = { id: jobId, account_id: S.account.id, customer_id: customerId, kind: "vehicle", title: val("ajWork") || "Estimate", description: val("ajNotes"),
+      vehicle: { year: car.year, make: car.make, model: car.model, vin: vin.value || "", plate: val("ajPlate") }, property: {}, amount: amt, status: AJ.start,
+      insurance: (val("ajIns") || val("ajClaim")) ? { insurer: val("ajIns"), claim: val("ajClaim") } : {} };
+    try { await enqueue({ type: "job", customer, job, photos: AJ.photos }); }
+    catch (ex) { toast("Unable to save on this device: " + friendly(ex)); return; }
+    draftClear();
+    await closeModal(true); go("job/" + jobId);
+    if (navigator.onLine) { await flushQueue(); route(true); if (jobById(jobId) && !jobById(jobId)._pending) toast("Job saved.", null, { ok: true }); }
+    else toast("Job saved on this device. It uploads when you're back online.", null, { ok: true });
+  });
+}
+function addPhotoToJob(j, files) {
+  (async () => {
+    let n = 0;
+    for (const f of [...files]) {
+      try { await enqueue({ type: "photo", jobId: j.id, kind: "estimate", pid: uuid(), blob: await shrinkImage(f) }); n++; } catch (ex) { toast(ex.message); }
+    }
+    if (!n) return;
+    route(true);
+    if (navigator.onLine) { await flushQueue(); route(true); } else toast(n === 1 ? "Photo saved on this device. It uploads when you're back online." : `${n} photos saved on this device. They upload when you're back online.`);
+  })();
+}
+async function viewPhoto(p) {
+  const src = await photoSrc(p);
+  openModal(`<div style="display:grid;gap:16px"><h2>${p.kind === "estimate" ? "Photo" : "Photo"}</h2>
+    ${src ? `<img class="bigphoto" src="${esc(src)}" alt="Job photo">` : `<div class="notice"><div class="ni">${icon("offline")}<span>This photo shows when you're back online.</span></div></div>`}
+    ${p._pending ? `<div class="hint">${icon("clock")} Waiting to upload.</div>` : ""}
+    <div class="list">
+      ${src ? `<a class="row" href="${esc(src)}" target="_blank" rel="noopener"><span class="lead">${icon("share", "icon tint")}<span class="t">Open Full Size</span></span>${chev()}</a>` : ""}
+      ${!p._pending ? `<button class="row danger" type="button" data-act="del-photo" data-id="${p.id}"><span class="lead">${icon("trash")}<span class="t">Delete Photo…</span></span></button>` : ""}
+    </div></div>`);
+}
+async function deletePhoto(p) {
+  if (!(await confirmBox({ title: "Delete This Photo?", body: "It's removed from the job for good.", ok: "Delete Photo", danger: true }))) return;
+  const { error } = await sb.from("shop_job_photos").delete().eq("id", p.id);
+  if (error) return toast(friendly(error));
+  sb.storage.from("shop-photos").remove([p.path]); // best effort; the record is already gone
+  await closeModal(true); await reload(); route(true); toast("Photo deleted.");
+}
+
+function photoBox(j, pending) {
+  const ps = jobPhotos(j);
+  const pick = coarse
+    ? `<div class="photobtns"><label class="btn"><input type="file" accept="image/*" capture="environment" data-addphoto="${j.id}" hidden>${icon("camera")}Take Photo</label>
+       <label class="btn"><input type="file" accept="image/*" multiple data-addphoto="${j.id}" hidden>${icon("photo")}Choose Photos</label></div>`
+    : `<div class="photobtns dropzone" data-drop="${j.id}"><label class="btn"><input type="file" accept="image/*" multiple data-addphoto="${j.id}" hidden>${icon("photo")}Add Photos…</label></div><div class="hint">Or drag photos from your computer onto this button.</div>`;
+  return `<section class="group" aria-labelledby="photoH"><h2 class="ghead" id="photoH">Photos ${ps.length ? `<span class="count">${ps.length}</span>` : ""}</h2><div class="box">
+    ${ps.length ? `<div class="thumbs">${ps.map((p, i) => `<button type="button" class="thumb" data-viewphoto="${p.id}" aria-label="Open photo ${i + 1}"><img data-photo="${p.id}" alt="">${p._pending ? `<span class="tag">Uploading</span>` : ""}</button>`).join("")}</div>` : `<div class="hint">No photos yet.</div>`}
+    ${pending ? "" : `<div class="hint">Photos you take are attached to this job.</div>${pick}`}</div></section>`;
+}
+
+// ---- edit job ----
+function editJob(j) {
+  const v = j.vehicle || {}, p = j.property || {};
+  const O = '<span class="opt">(optional)</span>';
+  openModal(`<form id="ejForm" novalidate><div style="display:grid;gap:18px"><h2>Edit Job</h2>
+    <div class="grid">
+      <div class="field wide"><label for="ejCust">Customer</label><select id="ejCust"><option value="">No customer</option>${S.customers.map(c => `<option value="${c.id}" ${c.id === j.customer_id ? "selected" : ""}>${esc(c.name)}${c.phone ? " · " + esc(c.phone) : ""}</option>`).join("")}</select></div>
+      ${j.kind !== "property" ? `<div class="field"><label for="ejYear">Year ${O}</label><input id="ejYear" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(v.year || "")}"></div>
+        <div class="field"><label for="ejMake">Make ${O}</label><input id="ejMake" autocapitalize="words" value="${esc(v.make || "")}"></div>
+        <div class="field"><label for="ejModel">Model ${O}</label><input id="ejModel" autocapitalize="words" value="${esc(v.model || "")}"></div>
+        <div class="field"><label for="ejPlate">Plate ${O}</label><input id="ejPlate" autocapitalize="characters" value="${esc(v.plate || "")}"></div>
+        <div class="field wide"><label for="ejVin">${j.kind === "equipment" ? "Serial number" : "VIN"} ${O}</label><input id="ejVin" value="${esc(v.vin || "")}" autocapitalize="characters" spellcheck="false" autocomplete="off"></div>`
+      : `<div class="field wide"><label class="req" for="ejAddr">Property address</label><input id="ejAddr" autocomplete="street-address" value="${esc(p.address || "")}"></div>
+        <div class="field"><label for="ejCounty">County ${O}</label><input id="ejCounty" value="${esc(p.county || "")}"></div>
+        <div class="field check"><input type="checkbox" id="ejRes" ${p.residential ? "checked" : ""}><label for="ejRes">Someone's home (residential)</label></div>`}
+      <div class="grouplabel">Work</div>
+      <div class="field wide"><label class="req" for="ejTitle">Short description</label><input id="ejTitle" value="${esc(j.title || "")}"></div>
+      <div class="field wide"><label for="ejDesc">Notes ${O}</label><textarea id="ejDesc" rows="2">${esc(j.description || "")}</textarea></div>
+      <div class="field"><label for="ejAmt">Price ${["invoiced", "paid"].includes(j.status) ? "" : O}</label>${moneyInput("ejAmt", j.amount ?? "")}${+j.amount_paid ? `<div class="hint">${money(j.amount_paid)} has been paid, so the price can't go below that.</div>` : ""}</div>
+      ${["done", "invoiced", "paid"].includes(j.status) ? `<div class="field"><label class="req" for="ejDone">Work done on</label><input id="ejDone" type="date" max="${todayISO()}" value="${esc(j.completed_on || "")}"></div>` : ""}
+      ${["invoiced", "paid"].includes(j.status) && j.invoiced_on ? `<div class="field"><label class="req" for="ejInv">Invoiced on</label><input id="ejInv" type="date" max="${todayISO()}" value="${esc(j.invoiced_on || "")}"></div>` : ""}
+      <div class="grouplabel">Insurance</div>
+      <div class="field"><label for="ejIns">Insurance company ${O}</label><input id="ejIns" value="${esc(j.insurance?.insurer || "")}"></div>
+      <div class="field"><label for="ejClaim">Claim number ${O}</label><input id="ejClaim" value="${esc(j.insurance?.claim || "")}"></div>
+      <div class="field"><label for="ejAdj">Adjuster ${O}</label><input id="ejAdj" autocapitalize="words" value="${esc(j.insurance?.adjuster || "")}"></div>
+      <div class="field"><label for="ejAdjPh">Adjuster phone ${O}</label><input id="ejAdjPh" type="tel" inputmode="tel" value="${esc(j.insurance?.adjuster_phone || "")}"></div>
+      <div class="field"><label for="ejDed">Deductible ${O}</label>${moneyInput("ejDed", j.insurance?.deductible ?? "")}</div>
+    </div>
+    <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
+  gateSave(() => !!val("ejTitle") && (!$("ejAddr") || !!val("ejAddr")));
+  if ($("ejVin")) $("ejVin").addEventListener("input", () => { const r = vinCheck(val("ejVin")); fieldErr("ejVin", r.ok ? "" : r.msg); fieldWarn("ejVin", r.ok ? r.warn || "" : ""); });
+  $("ejForm").addEventListener("submit", async e => {
+    e.preventDefault(); let ok = true;
+    if (!val("ejTitle")) { fieldErr("ejTitle", "Describe the work, like rear bumper and paint."); ok = false; } else fieldErr("ejTitle", "");
+    const amt = parseMoney(val("ejAmt"));
+    if (Number.isNaN(amt)) { fieldErr("ejAmt", "Enter a dollar amount like 1250 or 1250.50."); ok = false; }
+    else if (["invoiced", "paid"].includes(j.status) && !(amt > 0)) { fieldErr("ejAmt", "An invoiced job needs a price. To take the invoice back, tap Move Back on the job screen."); ok = false; }
+    else if (+j.amount_paid > 0 && (amt == null || amt < +j.amount_paid)) { fieldErr("ejAmt", `They've already paid ${money(j.amount_paid)}. To lower the price more, void a payment first.`); ok = false; }
+    else fieldErr("ejAmt", "");
+    let vin = "";
+    if ($("ejVin")) { const r = vinCheck(val("ejVin")); if (!r.ok) { fieldErr("ejVin", r.msg); ok = false; } vin = r.value || ""; }
+    if ($("ejYear") && val("ejYear") && (!/^\d{4}$/.test(val("ejYear")) || +val("ejYear") < 1900 || +val("ejYear") > new Date().getFullYear() + 1)) { fieldErr("ejYear", "Use a 4-digit year, like 2014."); ok = false; }
+    if ($("ejAddr") && !val("ejAddr")) { fieldErr("ejAddr", "Enter the property address."); ok = false; }
+    const ded = parseMoney(val("ejDed")); if (Number.isNaN(ded)) { fieldErr("ejDed", "Enter a dollar amount like 500, or leave it blank."); ok = false; } else fieldErr("ejDed", "");
+    if (!phoneOk(val("ejAdjPh"))) { fieldErr("ejAdjPh", "Enter a 10-digit phone number, or leave it blank."); ok = false; } else fieldErr("ejAdjPh", "");
+    if ($("ejDone") && !dateRule("ejDone", { required: true })) ok = false;
+    if ($("ejInv") && !dateRule("ejInv", { required: true, min: val("ejDone") || null, minLabel: "the day the work was done" })) ok = false;
+    if (!ok) return;
+    const row = { customer_id: $("ejCust").value || null, title: val("ejTitle"), description: val("ejDesc"), amount: amt,
+      insurance: { insurer: val("ejIns"), claim: val("ejClaim"), adjuster: val("ejAdj"), adjuster_phone: fmtPhone(val("ejAdjPh")), deductible: parseMoney(val("ejDed")) ?? "" } };
+    if (j.kind !== "property") row.vehicle = { year: val("ejYear"), make: val("ejMake"), model: val("ejModel"), plate: val("ejPlate"), vin };
+    else row.property = { ...p, address: val("ejAddr"), county: val("ejCounty"), residential: $("ejRes").checked };
+    if ($("ejDone")) row.completed_on = val("ejDone"); if ($("ejInv")) row.invoiced_on = val("ejInv");
+    await busy(e.submitter, async () => {
+      const { error } = await sb.from("shop_jobs").update(row).eq("id", j.id);
+      if (error) return toast(friendly(error));
+      await reload(); await closeModal(true); route(true);
+    });
+  });
+}
+
+// ---- stage changes ----
+// save a change to a job; with no internet it's saved on this device and uploads later
+async function jobUpdate(j, row) {
+  const queue = async () => { try { const it = { type: "update", jobId: j.id, row, fromStatus: row.status ? j.status : null }; await enqueue(it); saveSnapshot(); return { queued: true, qid: it.qid }; } catch (ex) { return { error: ex }; } };
+  if (!navigator.onLine || j._pending) return queue();
+  const { error } = await sb.from("shop_jobs").update(row).eq("id", j.id);
+  if (error && isNetErr(error)) return queue();
+  return { error };
+}
+async function unqueue(qid, ifUploaded) {
+  if (flushing) toast("Undoing…");
+  while (flushing) await new Promise(r => setTimeout(r, 100));
+  flushing = true; let still = false;
+  try {
+    try { still = (await IDB.all()).some(i => i.qid === qid); } catch (e) { /* storage blocked */ }
+    if (still) { try { await IDB.del(qid); } catch (e) { /* already gone */ } }
+  } finally { flushing = false; }
+  if (!still) { if (ifUploaded) return ifUploaded(); toast("It already uploaded, so it can't be undone here. Open the job to change it."); return; }
+  await mergePending(); saveSnapshot(); route(true); toast("Undone.");
+}
+async function setStage(j, row, msg, undoRow, undoLabel = "Undo") {
+  const before = { status: j.status, updated_at: j.updated_at };
+  const r = await jobUpdate(j, row);
+  if (r.error) { toast(friendly(r.error)); return false; }
+  const onlineUndo = async () => {
+    if (navigator.onLine) await reload();
+    const now = jobById(j.id);
+    if (!now || (now.status !== row.status && !(now.status === "paid" && ["done", "invoiced"].includes(row.status)))) { toast("That job has changed since, so there's nothing to undo."); return; }
+    const r2 = await jobUpdate(now, undoRow);
+    if (r2.error) return toast(friendly(r2.error));
+    if (!r2.queued) await reload(); route(true); toast(`Undone. Back to ${STAGE_LABEL[before.status]}.`);
+  };
+  if (r.queued) { route(true); if (row.status !== "paid" && jobById(j.id)?.status === "paid") msg = msg.replace(/\..*$/, ".") + " It was already paid in full, so it's marked Paid."; toast(msg + " It uploads when you're online.", { label: undoLabel, run: () => unqueue(r.qid, undoRow ? onlineUndo : null) }, { ok: true }); return true; }
+  await reload(); route(true);
+  if (row.status !== "paid" && jobById(j.id)?.status === "paid") msg = msg.replace(/\..*$/, ".") + " It was already paid in full, so it's marked Paid.";
+  toast(msg, undoRow ? { label: undoLabel, run: onlineUndo } : null, { ok: true });
+  return true;
+}
+function stageDone(j) {
+  openModal(`<form id="sdForm" novalidate><div style="display:grid;gap:18px"><h2>Mark Work Done</h2><div class="mtitle-sub">${esc(jobName(j))}</div>
+    <div class="field"><label class="req" for="sdDate">Finished on</label><input id="sdDate" type="date" max="${todayISO()}" value="${todayISO()}"></div>
+    <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Done</button></div></div></form>`);
+  gateSave(() => !!val("sdDate"));
+  $("sdForm").addEventListener("submit", async e => {
+    e.preventDefault(); if (!dateRule("sdDate", { required: true })) return;
+    await busy(e.submitter, async () => { if (await setStage(j, { status: "done", completed_on: val("sdDate") }, "Work done. Next, create the invoice.", { status: "in_progress", completed_on: null }, "Undo Work Done")) closeModal(true); });
+  });
+}
+function stageInvoice(j) {
+  const needAmt = !(+j.amount > 0); const c = cust(j.customer_id) || {};
+  openModal(`<form id="siForm" novalidate><div style="display:grid;gap:18px"><h2>Create Invoice</h2><div class="mtitle-sub">${esc(jobName(j))}</div>
+    <div class="grid"><div class="field"><label class="req" for="siAmt">Invoice total</label>${moneyInput("siAmt", +j.amount ? j.amount : "", needAmt ? "autofocus" : "")}</div>
+      <div class="field"><label class="req" for="siDate">Invoice date</label><input id="siDate" type="date" max="${todayISO()}" min="${esc(j.completed_on || "")}" value="${todayISO()}"></div></div>
+    <div class="field"><span class="flabel">How are you giving it to them?</span>
+      <div class="choices">
+        <button type="submit" class="choice" data-how="done" data-busy="Saving…"><b>They Already Have It</b><span>Mark it as invoiced only</span></button>
+        <button type="submit" class="choice" data-how="print" data-busy="Saving…"><b>Print Invoice</b><span>Opens the invoice to print or hand over</span></button>
+        ${c.phone && coarse && navigator.onLine ? `<button type="submit" class="choice" data-how="text" data-busy="Saving…"><b>Text Invoice</b><span>Opens a text to ${esc(c.phone)} with a link to the invoice</span></button>` : ""}
+        ${c.email && navigator.onLine ? `<button type="submit" class="choice" data-how="email" data-busy="Sending…"><b>Email Invoice</b><span>To ${esc(c.email)}</span></button>` : ""}
+      </div></div>
+    <div class="hint">The job moves to Invoiced and shows in Money Owed until it's paid.</div>
+    <div class="modalfoot" data-keep><button class="btn" type="button" data-act="close">Cancel</button></div></div></form>`);
+  $("siAmt").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("siDate").focus(); } });
+  $("siForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const how = e.submitter?.dataset.how || "done";
+    const pw = how === "print" ? window.open("", "_blank") : null; // open now, while it still counts as a tap, so it isn't blocked
+    const amt = parseMoney(val("siAmt"));
+    const bad = m => { if (pw) pw.close(); fieldErr("siAmt", m); $("siAmt").focus(); };
+    if (amt == null || Number.isNaN(amt) || amt <= 0) return bad("Enter the invoice total, like 1250 or 1250.50.");
+    if (amt < +j.amount_paid) return bad(`They've already paid ${money(j.amount_paid)}, so the total can't be less than that.`);
+    fieldErr("siAmt", "");
+    if (!dateRule("siDate", { required: true, min: j.completed_on, minLabel: "the day the work was done" })) { if (pw) pw.close(); return; }
+    $("modal").querySelectorAll(".choice").forEach(b => { if (b !== e.submitter) b.disabled = true; });
+    await busy(e.submitter, async () => {
+      const row = { status: "invoiced", amount: amt, invoiced_on: val("siDate"), completed_on: j.completed_on || val("siDate") };
+      if (!(await setStage(j, row, "Invoice created. It's in Money Owed until it's paid.", { status: "done", invoiced_on: null, amount: j.amount ?? null }, "Undo Invoice"))) { if (pw) pw.close(); $("modal").querySelectorAll(".choice").forEach(b => b.disabled = false); return; }
+      await closeModal(true);
+      const nj = jobById(j.id) || { ...j, ...row };
+      if (how === "print") printHtml("Invoice - " + (c.name || ""), invoiceHtml(nj), INV_CSS, pw);
+      if (how === "text") customerLink(nj);
+      if (how === "email") emailOrMailto(c.email, `Your invoice from ${S.account.name}: ${vehicleText(nj)}`, invoiceText(nj));
+    });
+  });
+}
+async function stageBack(j) {
+  const idx = STAGES.findIndex(s => s.k === j.status); if (idx <= 0 || j.status === "paid") return;
+  const prev = STAGES[idx - 1].k;
+  const row = { status: prev }; if (j.status === "done") row.completed_on = null; if (j.status === "invoiced") row.invoiced_on = null;
+  const fwd = { status: j.status }; if (j.status === "done") fwd.completed_on = j.completed_on; if (j.status === "invoiced") fwd.invoiced_on = j.invoiced_on;
+  await setStage(j, row, `Moved back to ${STAGE_LABEL[prev]}.`, fwd, "Undo Move Back");
+}
+async function deleteJob(j) {
+  if (openLien(j.id)) { await confirmBox({ title: "Close the Lien Case First", body: "This job has an open lien case. Open the lien case and tap Close Case, then you can delete the job.", ok: "OK", cancel: "" }); return; }
+  const pays = jobPays(j).filter(p => !p.voided).length; const lien = S.liens.find(l => l.job_id === j.id);
+  const extra = [pays ? `${plural(pays, "payment")} on it will be deleted too.` : "", lien ? "Its lien case is kept, but no longer linked to a job." : ""].filter(Boolean).join(" ");
+  if (!(await confirmBox({ title: "Delete This Job?", body: `${esc(jobName(j))}. ${esc(extra)} This can't be undone.`, ok: "Delete Job", danger: true }))) return;
+  const paths = jobPhotos(j).filter(p => p.path).map(p => p.path);
+  const { error } = await sb.from("shop_jobs").delete().eq("id", j.id);
+  if (error) return toast(friendly(error));
+  if (paths.length) sb.storage.from("shop-photos").remove(paths);
+  await reload(); go("jobs"); toast("Job deleted.");
+}
+
+// ================= PAYMENTS =================
+function payPick() {
+  const list = S.jobs.filter(j => j.status !== "paid" && (!(+j.amount > 0) || balance(j) > 0))
+    .sort((a, b) => (b.status === "invoiced") - (a.status === "invoiced") || (ageDays(b) ?? -1) - (ageDays(a) ?? -1));
+  if (!list.length) { toast("Every job is paid. Add a job first, then add its payment."); return; }
+  openModal(`<h2>Add Payment</h2><div class="field"><label for="ppSearch">Which job is the payment for?</label><div class="clearable"><input id="ppSearch" type="search" placeholder="Name, car or phone" autocomplete="off" data-nodirty><button class="clearx" type="button" id="ppClear" aria-label="Clear search text" hidden>${icon("xcircle")}</button></div></div>
+    <div class="pickl" id="ppList">${list.map(j => `<button type="button" data-paypick="${j.id}" data-hay="${esc(jobName(j).toLowerCase() + " " + (cust(j.customer_id)?.phone || "").replace(/\D/g, ""))}"><span style="color:var(--label)">${esc(jobName(j))}</span><span class="num">${!(+j.amount > 0) ? "No price yet" : money(balance(j)) + (j.status === "invoiced" ? " owed" : " left")}</span>${chev()}</button>`).join("")}</div>
+    <div class="empty" id="ppNone" hidden>No jobs match. Try part of the name or the last 4 digits of the phone number.</div>`);
+  const filt = () => { const q = val("ppSearch").toLowerCase(); const d = q.replace(/\D/g, ""); let n = 0; $("ppClear").hidden = !q;
+    $("ppList").querySelectorAll("button").forEach(b => { const show = !q || b.dataset.hay.includes(q) || (d.length >= 3 && b.dataset.hay.includes(d)); b.hidden = !show; n += show; }); $("ppNone").hidden = n > 0; };
+  $("ppSearch").addEventListener("input", filt);
+  $("ppClear").addEventListener("click", () => { $("ppSearch").value = ""; filt(); $("ppSearch").focus(); });
+}
+function payModal(j) {
+  const deposit = ["estimate", "in_progress"].includes(j.status);
+  if (!(+j.amount > 0)) {
+    openModal(`<form id="pfAmtForm" novalidate><div style="display:grid;gap:18px"><h2>Add Price</h2><div class="mtitle-sub">${esc(jobName(j))}</div><div class="hint">Enter the full price of the job first, so the app knows what's left to pay.</div>
+      <div class="field"><label class="req" for="pfTotal">Price of the job</label>${moneyInput("pfTotal")}</div>
+      <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Next</button></div></div></form>`);
+    gateSave(() => !!val("pfTotal"));
+    $("pfAmtForm").addEventListener("submit", async e => {
+      e.preventDefault(); const t = parseMoney(val("pfTotal"));
+      if (t == null || Number.isNaN(t) || t <= 0) return fieldErr("pfTotal", "Enter the price, like 1250 or 1250.50.");
+      await busy(e.submitter, async () => { const r = await jobUpdate(j, { amount: t }); if (r.error) return toast(friendly(r.error)); if (!r.queued) await reload(); await closeModal(true); payModal(jobById(j.id)); });
+    });
+    return;
+  }
+  const bal = balance(j); let method = "";
+  openModal(`<form id="pfForm" novalidate><div style="display:grid;gap:18px"><h2>Add Payment</h2>
+    <div class="mtitle-sub">${esc(jobName(j))} · <b class="num">${money(bal)}</b> ${deposit ? "left on the price of" : "owed of"} <span class="num">${money(j.amount)}</span>${deposit ? ". A payment now counts as a deposit." : ""}</div>
+    <div class="field"><label class="req" for="pfAmt">Amount paid</label>
+      <div style="display:flex;gap:12px;flex-wrap:wrap"><div style="flex:1 1 10rem">${moneyInput("pfAmt")}</div><button class="btn" type="button" id="pfAll">Paid in Full · <span class="num">${money(bal)}</span></button></div></div>
+    <div class="field"><span class="flabel req" id="pfHowL">Paid with</span><div class="chips" role="radiogroup" aria-labelledby="pfHowL">${Object.entries(METHODS).map(([k, t]) => `<button type="button" class="chipbtn" role="radio" data-method="${k}" aria-checked="false"><span class="ck">${icon("check")}</span>${t}</button>`).join("")}</div><div class="fmsg" id="pfHowMsg" role="alert"></div></div>
+    <div class="grid"><div class="field"><label class="req" for="pfDate">Paid on</label><input id="pfDate" type="date" max="${todayISO()}" value="${todayISO()}"></div>
+      <div class="field"><label for="pfNote">Note <span class="opt">(optional)</span></label><input id="pfNote" placeholder="Check number, claim number"></div></div>
+    <div class="notice good" id="pfFull" hidden><div class="ni">${icon("checkcircle")}<span>${deposit ? "This covers the full price. The job stays where it is and moves to Paid once the work is done." : "This pays the job in full. It moves to Paid."}</span></div></div>
+    <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
+  gateSave(() => !!val("pfAmt") && !!method && !!val("pfDate"));
+  const upd = () => { const a = parseMoney(val("pfAmt")); $("pfFull").hidden = !(a >= bal && a > 0); };
+  $("pfAmt").addEventListener("input", upd);
+  $("pfAll").addEventListener("click", () => { $("pfAmt").value = moneyVal(bal); fieldErr("pfAmt", ""); modalDirty = true; upd(); });
+  $("modal").querySelectorAll("[data-method]").forEach(b => b.addEventListener("click", () => { method = b.dataset.method; $("pfHowMsg").textContent = ""; modalDirty = true; $("modal").querySelectorAll("[data-method]").forEach(x => x.setAttribute("aria-checked", x === b)); }));
+  $("pfForm").addEventListener("submit", async e => {
+    e.preventDefault(); let ok = true;
+    const a = parseMoney(val("pfAmt"));
+    if (a == null || Number.isNaN(a) || a <= 0) { fieldErr("pfAmt", "Enter the amount paid, like 250 or 250.50, or tap Paid in Full."); ok = false; }
+    else if (a > bal) { fieldErr("pfAmt", `That's more than the ${money(bal)} left. If the price went up, edit the job's price first.`); ok = false; }
+    else fieldErr("pfAmt", "");
+    if (!method) { $("pfHowMsg").innerHTML = `${icon("exclam")}<span>Pick how they paid: cash, card, check, insurance or other.</span>`; ok = false; }
+    if (!dateRule("pfDate", { required: true })) ok = false;
+    if (!ok) return;
+    await busy(e.submitter, async () => {
+      const wasLien = !!openLien(j.id);
+      const row = { id: uuid(), job_id: j.id, account_id: S.account.id, amount: a, paid_on: val("pfDate"), method, note: val("pfNote") };
+      let queued = !navigator.onLine || j._pending;
+      if (!queued) { const { error } = await sb.from("shop_payments").insert(row); if (error && !isNetErr(error)) return toast(friendly(error)); if (error) queued = true; }
+      let qid = null;
+      if (queued) { try { const it = { type: "pay", row }; await enqueue(it); qid = it.qid; saveSnapshot(); } catch (ex) { return toast("Unable to save on this device: " + friendly(ex)); } }
+      else await reload();
+      await closeModal(true); route(true);
+      const nj = jobById(j.id);
+      const left = nj ? balance(nj) : 0;
+      toast((nj?.status === "paid" ? (wasLien && !queued ? `${money(a)} payment saved. Paid in full, so the lien case closed. Print the release from the lien case.` : `${money(a)} payment saved. Paid in full.`) : `${money(a)} payment saved. ${money(left)} left.`) + (queued ? " It uploads when you're online." : ""),
+        { label: "Undo Payment", run: () => queued ? unqueue(qid, async () => { await reload(); return voidPayment(row.id, true); }) : voidPayment(row.id, true) }, { ok: true });
+    });
+  });
+}
+async function voidPayment(id, skipConfirm) {
+  const pm = S.payments.find(p => p.id === id); if (!pm) return;
+  if (!skipConfirm && !(await confirmBox({ title: `Void ${money(pm.amount)} Payment?`, body: "It stays in the history, crossed out, and the amount goes back to owed.", ok: "Void Payment", danger: true }))) return;
+  const { error } = await sb.from("shop_payments").update({ voided: true }).eq("id", id);
+  if (error) return toast(friendly(error));
+  await reload(); route(true); toast(skipConfirm ? "Payment undone." : "Payment voided.");
+}
+
+// ---- email (Resend via the shop-email function; falls back to the phone's mail app) ----
+async function sendEmail(to, subject, text) {
+  const { error } = await sb.functions.invoke("shop-email", { body: { to, subject, text } });
+  if (!error) return { ok: true };
+  let msg = error.message || "";
+  try { const b = await error.context?.json?.(); if (b?.error) msg = b.error; } catch (e) { /* not JSON */ }
+  if (/not_configured/.test(msg) || /404|not found/i.test(msg)) return { notConfigured: true };
+  throw new Error(msg);
+}
+async function emailOrMailto(to, subject, text) {
+  try { const r = await sendEmail(to, subject, text); if (r.ok) { toast(`Emailed to ${to}.`, null, { ok: true }); return true; } }
+  catch (ex) { toast(friendly(ex) + " Opening your email app instead."); }
+  location.href = `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
+  return false;
+}
+
+// ---- estimate / invoice / receipt ----
+const docKind = j => j.status === "estimate" ? "Estimate" : j.status === "paid" ? "Receipt" : "Invoice";
+function invoiceText(j) {
+  const c = cust(j.customer_id) || {}; const v = j.vehicle || {}; const ins = j.insurance || {}; const a = S.account;
+  const isEst = j.status === "estimate"; const pays = jobPays(j).filter(p => !p.voided);
+  const L = [];
+  L.push(a.name.toUpperCase(), a.address, a.phone, "", `${docKind(j).toUpperCase()}  ·  ${K.longFmt(K.TODAY)}`, "");
+  L.push("Customer:  " + (c.name || "—")); if (c.address) L.push("           " + c.address); if (c.phone) L.push("           " + c.phone);
+  L.push("", "Vehicle:   " + (vehicleText(j) || "—")); if (v.vin) L.push("VIN:       " + v.vin); if (v.plate) L.push("Plate:     " + v.plate);
+  if (ins.insurer || ins.claim) L.push("", "Insurance: " + [ins.insurer, ins.claim && "Claim #" + ins.claim].filter(Boolean).join(" · "));
+  L.push("", "Work:      " + (j.title || "—")); if (j.description) L.push(j.description);
+  L.push("", "—".repeat(36));
+  L.push(`${isEst ? "Estimate total" : "Total"}:  ${+j.amount ? money(j.amount) : "to be determined"}`);
+  if (pays.length) pays.forEach(p => L.push(`Paid ${K.fmt(K.D(p.paid_on))} (${METHODS[p.method]}):  ${money(p.amount)}`));
+  if (!isEst && +j.amount) L.push(`BALANCE DUE:  ${money(balance(j))}`);
+  L.push("—".repeat(36), "", isEst ? "This estimate is good for 30 days. If hidden damage is found during the repair, the price may change, and the shop will call you first." : (balance(j) > 0 ? `Please pay at the shop or call ${a.phone}.` : "Paid in full. Thank you."), "", "Thank you for choosing " + a.name + ".");
+  return L.join("\n");
+}
+function invoiceHtml(j) {
+  const c = cust(j.customer_id) || {}; const v = j.vehicle || {}; const ins = j.insurance || {}; const a = S.account;
+  const isEst = j.status === "estimate"; const pays = jobPays(j).filter(p => !p.voided);
+  const lines = (...xs) => xs.filter(Boolean).map(esc).join("<br>");
+  return `<div class="inv">
+    <div class="ihead"><div><div class="ibrand">${esc(a.name.toUpperCase())}</div><div>${lines(a.address, a.phone)}</div></div>
+      <div class="imeta"><div class="ikind">${docKind(j).toUpperCase()}</div><div>${esc(K.longFmt(K.TODAY))}</div><div style="color:#545D69">No. ${esc(String(j.id).slice(0, 8).toUpperCase())}</div></div></div>
+    <div class="icols">
+      <div><div class="ilbl">${isEst ? "Prepared for" : "Customer"}</div>${lines(c.name || "—", c.address, c.phone, c.email)}</div>
+      <div><div class="ilbl">Vehicle</div>${lines(vehicleText(j), v.vin && "VIN " + v.vin, v.plate && "Plate " + v.plate)}</div>
+      ${ins.insurer || ins.claim ? `<div><div class="ilbl">Insurance</div>${lines(ins.insurer, ins.claim && "Claim #" + ins.claim, ins.adjuster && "Adjuster " + ins.adjuster)}</div>` : ""}
+    </div>
+    <table><thead><tr><th>Work</th><th class="r">Amount</th></tr></thead>
+      <tbody><tr><td><b>${esc(j.title || "Repair")}</b>${j.description ? `<div style="color:#4B5563">${esc(j.description)}</div>` : ""}</td><td class="r">${+j.amount ? money(j.amount) : "To be determined"}</td></tr></tbody></table>
+    <div class="itot"><div><span>${isEst ? "Estimate total" : "Total"}</span><span>${+j.amount ? money(j.amount) : "To be determined"}</span></div>
+      ${pays.map(p => `<div style="color:#4B5563"><span>Paid ${esc(K.fmt(K.D(p.paid_on)))} · ${esc(METHODS[p.method] || "")}</span><span>−${money(p.amount)}</span></div>`).join("")}
+      ${!isEst && +j.amount ? `<div class="idue"><span>${balance(j) > 0 ? "Balance due" : "Paid in full"}</span><span>${money(balance(j))}</span></div>` : ""}</div>
+    <div class="inote">${esc(isEst ? "This estimate is good for 30 days. If hidden damage is found during the repair, the price may change, and the shop will call you first." : balance(j) > 0 ? `Please pay at the shop or call ${a.phone}. Thank you for choosing ${a.name}.` : `Paid in full. Thank you for choosing ${a.name}.`)}</div>
+  </div>`;
+}
+const INV_CSS = `body{margin:0;font:.875rem/1.5 "Work Sans",system-ui,-apple-system,Arial,sans-serif;color:#1a1f26}.inv{max-width:7.2in;margin:0 auto;padding:.2in 0;border-top:6px solid #C83802}.ihead{display:flex;justify-content:space-between;gap:16px;padding-top:14px}.ibrand{font:400 1.75rem/1 "Bebas Neue",Impact,sans-serif;letter-spacing:.06em;color:#0f2740}.imeta{text-align:right}.ikind{font:400 1.75rem/1 "Bebas Neue",Impact,sans-serif;letter-spacing:.05em;color:#A32D00}.icols{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:22px 0}.ilbl{font-size:.6875rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#545D69;margin-bottom:2px}table{width:100%;border-collapse:collapse;margin:6px 0 14px}th{text-align:left;font-size:.6875rem;letter-spacing:.1em;text-transform:uppercase;color:#545D69;border-bottom:2px solid #1a1f26;padding:6px 0}td{padding:10px 0;border-bottom:1px solid #e3e6ea;vertical-align:top}.r{text-align:right}.itot{margin-left:auto;width:300px;display:grid;gap:4px}.itot div{display:flex;justify-content:space-between;gap:16px}.idue{border-top:2px solid #1a1f26;padding-top:8px;margin-top:4px;font-size:1.2rem;font-weight:700}.inote{margin-top:22px;color:#4b5563;font-size:.8125rem}@page{margin:.6in}`;
+function printHtml(title, body, css, win) {
+  const w = win || window.open("", "_blank");
+  if (!w) { toast("The print window was blocked. Allow pop-ups for daleskc.com, then try again."); return; }
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><link href="${new URL("fonts/fonts.css", location.href).href}" rel="stylesheet"><style>${css}</style></head><body>${body}</body></html>`);
+  w.document.close(); w.focus(); setTimeout(() => w.print(), 500);
+}
+const LETTER_CSS = `body{font:1rem/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#111;max-width:7in;margin:0.8in auto;white-space:pre-wrap}@page{margin:0.7in}@media print{body{margin:0}}`;
+function printText(title, text) { printHtml(title, esc(text), LETTER_CSS); }
+function invoiceModal(j) {
+  const c = cust(j.customer_id) || {}; const kind = docKind(j);
+  openModal(`<h2>${kind}</h2>
+    ${!+j.amount ? `<div class="notice"><div class="ni">${icon("warn")}<span>This job has no price yet.</span></div><div><button class="btn sm" type="button" data-act="edit-job" data-id="${j.id}">Add Price…</button></div></div>` : ""}
+    <div class="invwrap">${invoiceHtml(j)}</div>
+    ${c.email ? "" : `<div class="hint">To email it, add ${esc(c.name ? c.name.split(" ")[0] + "'s" : "the customer's")} email on their customer screen.</div>`}
+    <div class="modalfoot">
+      ${c.email ? `<button class="btn" type="button" data-act="email-invoice" data-id="${j.id}" data-busy="Sending…">${icon("mail")}Email ${kind}</button>` : ""}
+      <button class="btn primary" type="button" data-act="print-invoice" data-id="${j.id}">${icon("print")}Print ${kind}</button></div>`);
+}
+
+// ---- backups ----
+function csvDownload(name, rows) {
+  const cell = v => { const t = v == null ? "" : String(v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const text = "﻿" + rows.map(r => r.map(cell).join(",")).join("\r\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" })); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function backup(kind) {
+  const d = todayISO();
+  if (kind === "jobs") csvDownload(`dales-jobs-${d}.csv`, [["Customer", "Phone", "Year", "Make", "Model", "VIN", "Plate", "Work", "Stage", "Total", "Paid", "Owed", "Work done", "Invoiced", "Paid in full", "Insurer", "Claim #", "Created"],
+    ...S.jobs.filter(j => !j._pending).map(j => { const c = cust(j.customer_id) || {}; const v = j.vehicle || {}; const i = j.insurance || {};
+      return [c.name, c.phone, v.year, v.make, v.model, v.vin, v.plate, j.title, STAGE_LABEL[j.status], j.amount, j.amount_paid, balance(j), j.completed_on, j.invoiced_on, j.paid_on, i.insurer, i.claim, (j.created_at || "").slice(0, 10)]; })]);
+  if (kind === "customers") csvDownload(`dales-customers-${d}.csv`, [["Name", "Phone", "Email", "Address", "Notes", "Jobs", "Owes"],
+    ...S.customers.filter(c => !c._pending).map(c => { const js = S.jobs.filter(j => j.customer_id === c.id); return [c.name, c.phone, c.email, c.address, c.notes, js.length, js.filter(owes).reduce((a, j) => a + balance(j), 0)]; })]);
+  if (kind === "payments") csvDownload(`dales-payments-${d}.csv`, [["Date", "Customer", "Car", "Amount", "How", "Note", "Undone"],
+    ...S.payments.map(p => { const j = jobById(p.job_id) || {}; return [p.paid_on, cust(j.customer_id)?.name, j.id ? vehicleText(j) : "", p.amount, METHODS[p.method], p.note, p.voided ? "yes" : ""]; })]);
+  toast("Downloading. Open it with Excel, Numbers or Google Sheets.");
+}
+
+// ---- customer link (view the estimate or invoice, approve the estimate) ----
+const linkUrl = tok => `${location.origin}${location.pathname.replace(/[^/]*$/, "")}estimate.html?t=${tok}`;
+async function customerLink(j) {
+  let link = S.links.find(l => l.job_id === j.id && l.active);
+  if (!link) {
+    const b = new Uint8Array(24); crypto.getRandomValues(b);
+    const token = [...b].map(x => x.toString(16).padStart(2, "0")).join("");
+    const { data, error } = await sb.from("shop_job_links").insert({ token, account_id: S.account.id, job_id: j.id }).select().single();
+    if (error) { toast(friendly(error)); return; }
+    S.links.unshift(data); link = data;
+  }
+  const c = cust(j.customer_id) || {}; const url = linkUrl(link.token); const isEst = j.status === "estimate";
+  const msg = `Hi ${(c.name || "").split(" ")[0] || "there"}, this is ${S.account.name}. Here's ${isEst ? "the estimate" : "your invoice"} for your ${vehicleText(j)}: ${url}`;
+  const word = isEst ? "Estimate" : "Invoice";
+  const canText = c.phone && coarse;
+  openModal(`<div style="display:grid;gap:16px"><h2>Send ${word}</h2>
+    <div class="hint">${isEst ? "They can see the estimate and photos, and tap Approve." : "They can see the work and what they still owe."} Only people with this link can open it.</div>
+    <div class="field"><label for="lnkText">Message</label><textarea class="copybox" id="lnkText">${esc(msg)}</textarea></div>
+    ${link.viewed_at ? `<div class="notice good"><div class="ni">${icon("checkcircle")}<span>They opened it on ${esc(K.fmt(new Date(link.viewed_at)))}.</span></div></div>` : ""}
+    <div class="list"><button class="row danger" type="button" data-act="link-off" data-id="${j.id}"><span class="lead">${icon("link")}<span><span class="t">Turn Off Link…</span><span class="s" style="display:block">The link stops working. You can send a new one anytime.</span></span></span></button></div>
+    <div class="modalfoot">
+      <button class="btn ${canText || c.email ? "" : "primary"}" type="button" data-act="link-send" data-how="copy" data-id="${j.id}">Copy Message</button>
+      ${c.email ? `<button class="btn ${canText ? "" : "primary"}" type="button" data-act="link-send" data-how="email" data-id="${j.id}" data-busy="Sending…">${icon("mail")}Email</button>` : ""}
+      ${canText ? `<button class="btn primary" type="button" data-act="link-send" data-how="sms" data-id="${j.id}">${icon("message")}Text</button>` : ""}</div></div>`);
+}
+async function linkSend(how, j, btn) {
+  const c = cust(j.customer_id) || {}; const text = $("lnkText").value; modalDirty = false;
+  if (how === "copy") { try { await navigator.clipboard.writeText(text); toast("Message copied. Paste it into a text or email.", null, { ok: true }); } catch { $("lnkText").select(); toast("Message selected. Copy it with Ctrl+C or Command-C."); } }
+  if (how === "sms") location.href = `sms:${(c.phone || "").replace(/[^\d+]/g, "")}?&body=${encodeURIComponent(text)}`;
+  if (how === "email") await busy(btn, () => emailOrMailto(c.email, `${j.status === "estimate" ? "Your estimate" : "Your invoice"} from ${S.account.name}`, text));
+}
+async function linkOff(j) {
+  if (!(await confirmBox({ title: "Turn Off This Link?", body: "Anyone who has it won't be able to open it anymore. You can send a new link anytime.", ok: "Turn Off", danger: true }))) return;
+  const { error } = await sb.from("shop_job_links").update({ active: false }).eq("job_id", j.id).eq("active", true);
+  if (error) return toast(friendly(error));
+  await closeModal(true); await reload(); route(true); toast("Link turned off.");
+}
+
+// ---- help ----
+const HELP = [
+  ["A car comes in", "Tap Add Job. Pick Estimate or In Shop, type the customer's name and the car, take a photo if you like, and tap Save."],
+  ["You finish the work", "Open the job and tap Mark Work Done."],
+  ["You give them the invoice", "Tap Create Invoice. Check the total, then pick Print Invoice, Text Invoice, Email Invoice or They Already Have It."],
+  ["They pay", "Tap Add Payment, tap Paid in Full (or type part of it), pick cash, card or check, and tap Save. When it's all paid, the job moves to Paid by itself."],
+  ["Send the estimate to a customer", "Open the job and tap Send Estimate. They can see it with the photos and tap Approve on their phone."],
+  ["Someone hasn't paid", "Today reminds you. Tap Send Reminder. If they still haven't paid after 30 days, open the job and tap Start Lien Case. It walks you through each step."],
+  ["You made a mistake", "Most changes show an Undo button at the bottom of the screen. On a job, tap Edit to fix the name, the car or the price. Payments can be voided."],
+  ["No internet", "You can still add jobs and photos, add payments, and move jobs along. A note at the top says they're saved on this device. They upload when the internet is back."],
+  ["Find someone fast", "Tap the magnifying glass at the top of the screen (or press / on a computer) and type a name, phone number, car, plate or VIN."],
+  ["Make the text bigger", "Go to Settings and turn on Larger Text. The iPhone's own text size (Settings, Display & Brightness, Text Size) works too."],
+  ["Where are lien cases?", "Tap Money at the bottom of the screen, then Lien Cases."]
+];
+const helpWho = () => ({ name: S.account?.help_name || "Dale Jr.", phone: S.account?.help_phone || "" });
+function renderHelp() {
+  const h = helpWho(); const tel = h.phone.replace(/[^\d+]/g, "");
+  $("main").innerHTML = `<div class="pagehead"><h1 class="large">Help</h1><p class="lede">How to use the shop portal.</p></div>
+    <div class="nextcard"><p class="eyebrow">Need a hand?</p><div class="title3">Call or text ${esc(h.name)}</div>
+      ${tel ? `<div class="row2"><a class="btn primary big" href="tel:${esc(tel)}">${icon("phone")}Call ${esc(h.name.split(" ")[0])}</a><a class="btn big" href="sms:${esc(tel)}">${icon("message")}Text ${esc(h.name.split(" ")[0])}</a></div><div class="hint selectable">${esc(h.phone)}</div>` : `<div class="hint">${esc(h.name)} set this up and can help with anything.</div>${S.isOwner ? `<div><button class="btn" type="button" data-act="edit-help">Add Phone Number…</button></div>` : ""}`}</div>
+    <section class="group"><h2 class="ghead">How Do I…</h2><div class="todo">${HELP.map(([t, d]) => `<div class="task"><div class="t"><span>${esc(t)}</span></div><div class="s">${esc(d)}</div></div>`).join("")}</div></section>
+    <div><button class="btn" type="button" data-act="print-help">${icon("print")}Print Help</button></div>`;
+}
+
+// ---- reminders ----
+function reminderText(j) {
+  const c = cust(j.customer_id) || {}; const a = ageDays(j) ?? 0; const first = (c.name || "").split(" ")[0] || "there";
+  const what = vehicleText(j), amt = money(balance(j)), shop = S.account.name, phone = S.account.phone || "the shop";
+  if (a <= 30) return `Hi ${first}, this is ${shop}. Just a friendly reminder that ${amt} is still open for your ${what}. You can pay at the shop or call us at ${phone}. Thank you!`;
+  if (a <= 60) return `Hi ${first}, ${shop} here. Your balance of ${amt} for the ${what} has been open ${a} days. Please call ${phone} this week to pay or set up a plan.`;
+  return `Hi ${first}, this is ${shop}. The ${amt} balance for your ${what} has been open ${a} days. If we can't settle it soon, we'll have to start the Kansas lien process. Please call ${phone} right away so we can work it out.`;
+}
+function remindModal(j) {
+  const c = cust(j.customer_id) || {}; const text = reminderText(j);
+  const canText = c.phone && coarse;
+  openModal(`<h2>Payment Reminder</h2>
+    <div class="mtitle-sub">${esc(c.name || "No customer")}${c.phone ? " · " + esc(c.phone) : ""}${c.email ? " · " + esc(c.email) : ""}</div>
+    <div class="field"><label for="remText">Message <span class="opt">(you can change it)</span></label><textarea class="copybox" id="remText">${esc(text)}</textarea></div>
+    ${!c.phone && !c.email ? `<div class="notice"><div class="ni">${icon("warn")}<span>This customer has no phone or email saved. Add one on their customer screen to text or email from here, or copy the message.</span></div></div>` : ""}
+    <div class="modalfoot">
+      <button class="btn ${canText || c.email ? "" : "primary"}" type="button" data-remsend="copy" data-id="${j.id}">Copy Message</button>
+      ${c.email ? `<button class="btn ${canText ? "" : "primary"}" type="button" data-remsend="email" data-id="${j.id}" data-busy="Sending…">${icon("mail")}Email</button>` : ""}
+      ${canText ? `<button class="btn primary" type="button" data-remsend="sms" data-id="${j.id}">${icon("message")}Text</button>` : ""}</div>`);
+}
+let askedReminder = null;
+async function askReminderSent() {
+  const j = askedReminder && jobById(askedReminder); askedReminder = null; if (!j) return;
+  const c = cust(j.customer_id) || {};
+  if (await confirmBox({ title: "Log the Reminder as Sent?", body: `If you sent it to ${esc(c.name || "the customer")}, log it so Today waits a week before reminding you again.`, ok: "Log Reminder" })) { if (await markReminded(j)) { route(true); toast("Reminder logged for today.", null, { ok: true }); } }
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && askedReminder) setTimeout(askReminderSent, 300); });
+async function markReminded(j) {
+  const r = await jobUpdate(j, { last_reminded_on: todayISO() });
+  if (r.error) { toast("Unable to log the reminder: " + friendly(r.error)); return false; }
+  if (!r.queued) j.last_reminded_on = todayISO();
+  return true;
+}
+async function remSend(how, j, btn) {
+  const c = cust(j.customer_id) || {}; const text = $("remText").value; modalDirty = false;
+  if (how === "copy") {
+    let copied = true; try { await navigator.clipboard.writeText(text); } catch { copied = false; $("remText").select(); }
+    askedReminder = j.id;
+    toast(copied ? "Message copied. Paste it into a text or email." : "Message selected. Copy it with Ctrl+C or Command-C.", { label: "Log as Sent", run: async () => { askedReminder = null; if (await markReminded(j)) { route(true); toast("Reminder logged for today.", null, { ok: true }); } } });
+    return;
+  }
+  if (how === "email") { const sent = await busy(btn, () => emailOrMailto(c.email, "Balance due: " + S.account.name, text)); if (sent) { await markReminded(j); await closeModal(true); route(true); return; } }
+  if (how === "sms") location.href = `sms:${c.phone.replace(/[^\d+]/g, "")}?&body=${encodeURIComponent(text)}`;
+  await closeModal(true);
+  askedReminder = j.id;
+  setTimeout(() => { if (document.visibilityState === "visible") askReminderSent(); }, 1500);
+}
+
+// ================= MONEY OWED =================
+const BUCKETS = [
+  { key: "b0", label: "Under 30 days", test: d => d <= 30, color: "var(--green)" },
+  { key: "b30", label: "30 to 60 days", test: d => d > 30 && d <= 60, color: "var(--warn)" },
+  { key: "b60", label: "60 to 90 days", test: d => d > 60 && d <= 90, color: "#E0672A" },
+  { key: "b90", label: "Over 90 days", test: d => d > 90, color: "var(--red)" }];
+let arBucket = "all";
+function renderMoney() {
+  const open = S.jobs.filter(owes).map(j => ({ j, age: ageDays(j) ?? 0, bal: balance(j) })).sort((a, b) => b.age - a.age);
+  const total = open.reduce((a, x) => a + x.bal, 0);
+  const sums = BUCKETS.map(b => { const xs = open.filter(x => b.test(x.age)); return { ...b, n: xs.length, amt: xs.reduce((a, x) => a + x.bal, 0) }; });
+  const shown = arBucket === "all" ? open : open.filter(x => BUCKETS.find(b => b.key === arBucket).test(x.age));
+  const unb = S.jobs.filter(unbilled); const unbTotal = unb.reduce((a, j) => a + (+j.amount || 0), 0);
+  const openLiens = S.liens.filter(l => l.status === "open").length;
+  const oldest = sums.slice().reverse().find(b => b.n);
+  $("main").innerHTML = `
+    <div class="pagehead"><h1 class="large">Money Owed</h1>
+      <div class="bignum">${money(total)}</div><p class="lede">${open.length ? `Owed on ${plural(open.length, "invoice")}${oldest && oldest.key !== "b0" ? `. ${money(oldest.amt)} is ${oldest.label.toLowerCase()} old` : ""}. Oldest first.` : "Every invoice is paid."}</p></div>
+    <div class="quick"><button class="btn primary big" type="button" data-act="pay-pick">${icon("plus")}Add Payment</button></div>
+    ${total ? `<div class="agebar" role="img" aria-label="Money owed by age: ${esc(sums.filter(b => b.amt).map(b => `${b.label} ${money(b.amt)}`).join(", "))}">${sums.map(b => b.amt ? `<span style="width:${(b.amt / total * 100).toFixed(2)}%;background:${b.color}"></span>` : "").join("")}</div>` : ""}
+    <div class="aging" role="group" aria-label="Show invoices by age">${sums.map(b => `<button class="bucket ${b.key} ${b.n ? "" : "empty0"}" type="button" data-bucket="${arBucket === b.key ? "all" : b.key}" aria-pressed="${arBucket === b.key}" ${b.n ? "" : 'aria-disabled="true"'}><span class="ck">${icon("check")}</span><div class="k"><span class="sw" style="background:${b.color}"></span>${b.label}</div><div class="n num">${money(b.amt)}</div><div class="c">${plural(b.n, "invoice")}</div></button>`).join("")}</div>
+    <section class="group" aria-labelledby="owedH"><h2 class="ghead" id="owedH">${arBucket === "all" ? "Who Owes" : `${esc(BUCKETS.find(b => b.key === arBucket).label)} <span class="count">${shown.length}</span>`}${arBucket !== "all" ? ` <button class="linkbtn" type="button" data-bucket="all">Show All ${open.length}</button>` : ""}</h2>
+    <div class="list">${shown.length ? shown.map(({ j, age, bal }) => { const c = cust(j.customer_id); const lien = openLien(j.id);
+      return `<div class="row" data-href="job/${j.id}"><div style="min-width:0"><a class="t jname" href="#job/${j.id}">${esc(c?.name || "No customer")}</a>
+        <div class="s">${esc(vehicleText(j))} · ${plural(age, "day")}${+j.amount_paid ? ` · paid ${money(j.amount_paid)} of ${money(j.amount)}` : ""}${j.last_reminded_on ? ` · reminded ${daysSince(j.last_reminded_on) === 0 ? "today" : plural(daysSince(j.last_reminded_on), "day") + " ago"}` : ""}</div>
+        ${lien ? `<div style="margin-top:4px"><span class="chip over">${icon("doc")}Lien case open</span></div>` : ""}</div>
+        ${chev(`<span class="v strong num">${money(bal)}</span>`)}
+        <div class="acts">
+          <button class="btn sm" type="button" data-act="remind" data-id="${j.id}">Send Reminder…</button>
+          <button class="btn sm" type="button" data-act="pay" data-id="${j.id}">Add Payment…</button>
+        </div></div>`; }).join("") : `<div class="empty">${open.length ? "No invoices in this group." : "Nobody owes the shop money. When you create an invoice, it shows here until it's paid."}</div>`}</div></section>
+    <div class="list"><a class="row" href="#liens"><span class="lead">${icon("doc", "icon tint")}<span class="t">Lien Cases</span></span>${chev(openLiens ? `${openLiens} open` : "")}</a></div>
+    ${unb.length ? `<section class="group" aria-labelledby="unbH"><h2 class="ghead" id="unbH">Not Invoiced Yet <span class="count">${unb.length}${unbTotal ? ` · ${money(unbTotal)}` : ""}</span></h2><p class="gfoot">Work is done but there's no invoice yet, so it isn't counted above.</p>
+      <div class="list">${unb.map(j => `<div class="row" data-href="job/${j.id}"><div style="min-width:0"><a class="t jname" href="#job/${j.id}">${esc(cust(j.customer_id)?.name || "No customer")}</a><div class="s">${esc(vehicleText(j))}${+j.amount ? " · " + money(j.amount) : " · no price yet"}${j.completed_on ? " · done " + esc(K.fmt(K.D(j.completed_on))) : ""}</div></div>${chev()}
+        <div class="acts"><button class="btn sm" type="button" data-act="stage-invoice" data-id="${j.id}">Create Invoice…</button></div></div>`).join("")}</div></section>` : ""}
+    ${(() => { const wo = S.jobs.filter(writtenOff); if (!wo.length) return ""; const t = wo.reduce((a, j) => a + balance(j), 0);
+      return `<details class="panel"><summary>Written Off · ${wo.length} · ${money(t)}</summary><div class="inner"><p class="hint" style="margin:0 0 10px">Invoices whose lien case you closed without payment. They aren't counted above. To try collecting again, open the job, open its lien case, then tap Reopen Case.</p>
+        <div class="list">${wo.map(j => `<a class="row" href="#job/${j.id}"><div style="min-width:0"><span class="t">${esc(cust(j.customer_id)?.name || "No customer")}</span><div class="s">${esc(vehicleText(j))} · ${money(balance(j))} unpaid</div></div>${chev()}</a>`).join("")}</div></div></details>`; })()}`;
+}
+
+// ================= CUSTOMERS =================
+function renderCustomers() {
+  const row = c => {
+    const js = S.jobs.filter(j => j.customer_id === c.id); const o = js.filter(owes).reduce((a, j) => a + balance(j), 0);
+    return `<a class="row" href="#customer/${c.id}"><div style="min-width:0"><div class="t">${esc(c.name)}</div><div class="s">${esc([c.phone, c.email].filter(Boolean).join(" · ") || "No phone or email")} · ${plural(js.length, "job")}</div></div>
+      ${chev(o ? `<span class="chip soon num">${money(o)} owed</span>` : "")}</a>`;
+  };
+  $("main").innerHTML = `
+    <div class="pagehead"><h1 class="large">Customers</h1><p class="lede">${plural(S.customers.length, "customer")}. To find one, tap the magnifying glass.</p></div>
+    <div class="quick"><button class="btn primary big" data-act="new-customer" type="button">${icon("plus")}Add Customer</button></div>
+    ${S.customers.length ? `<div class="list">${S.customers.map(row).join("")}</div>`
+    : `<div class="allclear"><div class="ok"><span class="okbig">${icon("people")}</span><span>No customers yet.</span></div><div class="hint">Customers are added for you when you add a job.</div></div>`}`;
+}
+function renderCustomer(id) {
+  const c = cust(id);
+  if (!c) { $("main").innerHTML = `<div class="allclear"><div class="ok"><span>This customer isn't here anymore.</span></div><div class="hint">They may have been deleted on another device.</div><a class="btn" href="#customers">Show All Customers</a></div>`; return; }
+  const js = S.jobs.filter(j => j.customer_id === c.id); const o = js.filter(owes).reduce((a, j) => a + balance(j), 0);
+  const tel = (c.phone || "").replace(/[^\d+]/g, "");
+  $("main").innerHTML = `
+    <div class="head"><h1 class="title1">${esc(c.name)}</h1><div class="amountline"><span class="n">${money(o)}</span><span class="l">owed</span></div></div>
+    <div class="quick"><button class="btn primary big" type="button" data-act="new-job-for" data-id="${c.id}">${icon("plus")}Add Job</button></div>
+    ${tel || c.email ? `<div class="btnrow">${tel ? `<a class="btn" href="tel:${esc(tel)}">${icon("phone")}Call</a><a class="btn" href="sms:${esc(tel)}">${icon("message")}Text</a>` : ""}${c.email ? `<a class="btn" href="mailto:${esc(c.email)}">${icon("mail")}Email</a>` : ""}</div>` : ""}
+    <div class="twocol"><section class="group" aria-labelledby="ctH"><h2 class="ghead" id="ctH">Contact</h2><div class="box">
+      <dl class="kv"><dt>Phone</dt><dd>${esc(c.phone || "—")}</dd><dt>Email</dt><dd>${esc(c.email || "—")}</dd><dt>Address</dt><dd>${esc(c.address || "—")}${!c.address ? `<div class="fwarn" style="justify-content:flex-end">${icon("warn")}<span>Needed for lien letters</span></div>` : ""}</dd>${c.notes ? `<dt>Notes</dt><dd>${esc(c.notes)}</dd>` : ""}</dl>
+      <div><button class="btn" type="button" data-act="edit-customer" data-id="${c.id}">${icon("pencil")}Edit Contact…</button></div></div></section>
+      <section class="group" aria-labelledby="cjH"><h2 class="ghead" id="cjH">Jobs <span class="count">${js.length}</span></h2>${js.length ? jobRows(js, "", true) : `<div class="list"><div class="empty">No jobs yet.</div></div>`}</section></div>
+    ${js.length ? `<div class="list"><div class="row"><span class="lead">${icon("trash")}<span><span class="t" style="color:var(--label-2)">Delete Customer</span><span class="s" style="display:block">${esc(c.name)} has ${plural(js.length, "job")}. Move or delete those first. To move a job, open it, tap Edit, and pick a different customer.</span></span></span></div></div>`
+    : `<details class="dangerzone"><summary>${icon("trash")}Delete Customer…</summary><div style="display:grid;gap:12px"><div class="hint">This can't be undone.</div><div><button class="btn destructive" type="button" data-act="del-customer" data-id="${c.id}">${icon("trash")}Delete Customer</button></div></div></details>`}`;
+  fillPhotos($("main"));
+}
+function customerModal(c) {
+  const isNew = !c; c = c || {};
+  const O = '<span class="opt">(optional)</span>';
+  openModal(`<form id="cuForm" novalidate><div style="display:grid;gap:18px"><h2>${isNew ? "New Customer" : "Edit Customer"}</h2>
+    <div class="grid"><div class="field"><label class="req" for="cuName">Full name</label><input id="cuName" autocomplete="off" autocapitalize="words" value="${esc(c.name || "")}"></div>
+      <div class="field"><label for="cuPhone">Phone ${O}</label><input id="cuPhone" type="tel" inputmode="tel" autocomplete="off" value="${esc(c.phone || "")}" placeholder="(913) 555-0100"></div>
+      <div class="field"><label for="cuEmail">Email ${O}</label><input id="cuEmail" type="email" inputmode="email" autocapitalize="off" autocomplete="off" value="${esc(c.email || "")}" placeholder="name@example.com"></div>
+      <div class="field wide"><label for="cuAddr">Mailing address ${O}</label><input id="cuAddr" autocomplete="off" value="${esc(c.address || "")}" placeholder="Street, city, state ZIP"><div class="hint">Used on certified lien letters.</div></div>
+      <div class="field wide"><label for="cuNotes">Notes ${O}</label><textarea id="cuNotes" rows="2">${esc(c.notes || "")}</textarea></div></div>
+    <div id="cuDup"></div>
+    <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
+  gateSave(() => !!val("cuName"));
+  const dup = () => { const n = val("cuName").toLowerCase(); const m = n.length > 2 && S.customers.find(x => x.id !== c.id && x.name.toLowerCase() === n); $("cuDup").innerHTML = m ? `<div class="notice"><div class="ni">${icon("warn")}<span>${esc(m.name)} is already a customer. If this is a different person, keep going.</span></div><div><a class="btn sm" href="#customer/${m.id}" data-act="close">Open ${esc(m.name.split(" ")[0])}</a></div></div>` : ""; };
+  $("cuName").addEventListener("input", dup);
+  $("cuForm").addEventListener("submit", async e => {
+    e.preventDefault(); let ok = true;
+    if (!val("cuName")) { fieldErr("cuName", "Enter the customer's name."); ok = false; } else fieldErr("cuName", "");
+    if (!phoneOk(val("cuPhone"))) { fieldErr("cuPhone", "Enter a 10-digit phone number, or leave it blank."); ok = false; } else fieldErr("cuPhone", "");
+    if (!emailOk(val("cuEmail"))) { fieldErr("cuEmail", "Enter a full email address, like name@example.com."); ok = false; } else fieldErr("cuEmail", "");
+    if (!ok) return;
+    const row = { account_id: S.account.id, name: val("cuName"), phone: fmtPhone(val("cuPhone")), email: val("cuEmail").toLowerCase(), address: val("cuAddr"), notes: val("cuNotes") };
+    await busy(e.submitter, async () => {
+      const q = isNew ? sb.from("shop_customers").insert(row).select().single() : sb.from("shop_customers").update(row).eq("id", c.id).select().single();
+      const { data, error } = await q; if (error) return toast(friendly(error));
+      await reload(); await closeModal(true); if (isNew) go("customer/" + data.id); else route(true);
+    });
+  });
+}
+async function deleteCustomer(c) {
+  const n = S.jobs.filter(j => j.customer_id === c.id).length;
+  if (n) { await confirmBox({ title: "Move or Delete Their Jobs First", body: `${esc(c.name)} has ${plural(n, "job")}. To move a job, open it, tap Edit, and pick the right customer.`, ok: "OK", cancel: "" }); return; }
+  if (!(await confirmBox({ title: `Delete ${c.name}?`, body: "This can't be undone.", ok: "Delete Customer", danger: true }))) return;
+  const { error } = await sb.from("shop_customers").delete().eq("id", c.id); if (error) return toast(friendly(error));
+  await reload(); go("customers"); toast("Customer deleted.");
+}
+
+// ================= LIENS =================
+function lienData(l) {
+  const c = K.norm(l.data || (l.data = {})); c.track = l.track;
+  const j = l.job_id && jobById(l.job_id);
+  if (j && l.status === "open" && +j.amount > 0) c.amount = String(balance(j)); // letters always ask for what's actually owed now
+  return c;
+}
+function lienLabel(l) {
+  const c = lienData(l);
+  const what = (c.track === "gc" || c.track === "sub") ? (c.property.address || "Property") : ([c.vehicle.year, c.vehicle.make, c.vehicle.model].filter(Boolean).join(" ") || "Vehicle");
+  return `${c.owner.name || "Owner unknown"} · ${what}`;
+}
+// label = the step's button; ask = a sheet that collects what the letter needs
+const STEP_UI = {
+  demand: { label: "Mark Demand Letter Sent", doc: "demand" },
+  lookup: { label: "Add Lienholder Records…", ask: "lienholders", help: "Order the title and registration record from the Kansas Division of Vehicles or your county tag office. Every lienholder on it must get the notice of sale." },
+  notice: { label: "Mark Notice of Sale Mailed…", doc: "notice", ask: "notice" },
+  handbill: { label: "Mark Sale Notice Posted", doc: "handbill" },
+  sale: { label: "Mark Sale Done…", ask: "sale" },
+  title: { label: "Mark Inspection and TR-96M Done", help: "Call the Kansas Highway Patrol to set up the MVE-1 inspection. Get form TR-96M at your county tag office." },
+  buyertitle: { label: "Mark Buyer Applied for Title" },
+  rod: { label: "Mark Lien Statement Filed…", ask: "filed" },
+  foreclose: { label: "Mark Handled (Paid, Settled or in Court)" },
+  verify: { label: "Mark DMV Verification Requested…", ask: "verify", help: "Send the request to the Kansas Division of Vehicles within 30 days of the tow." },
+  publish: { label: "Mark Auction Notice Published", doc: "handbill" },
+  warning: { label: "Mark Warning Statement Served" },
+  extension: { label: "Mark Notice of Extension Filed", doc: "extension", skip: "Skip Extension…" },
+  file: { label: "Mark Lien Statement Filed…", doc: "lien", ask: "filed" },
+  serve: { label: "Mark Owner Served" }
+};
+function guidedSteps(c) { return K.steps(c).filter(s => s.kind === "due" && !(s.key === "extension" && c.done.extensionSkip)); }
+function guidedNext(c) { return guidedSteps(c).find(s => !c.done[s.key]) || null; }
+function missingFor(c) {
+  const m = [];
+  const need = (path, label) => { if (!String(get(c, path) ?? "").trim()) m.push({ path, label }); };
+  need("owner.name", "Owner's name"); need("owner.address", "Owner's mailing address");
+  if (c.track === "repair" || c.track === "tow") { need("vehicle.year", "Year"); need("vehicle.make", "Make"); need("vehicle.model", "Model"); need("vehicle.vin", "VIN or serial"); }
+  else { need("property.address", "Property address"); need("property.county", "County"); need("property.legal", "Legal description (from the deed)"); if (c.track === "sub") need("contractor.name", "General contractor"); }
+  if (!(+c.amount > 0)) m.push({ path: "amount", label: "Amount owed" });
+  return m;
+}
+async function startLien(j) {
+  if (j.status === "paid" || !(balance(j) > 0)) return toast("This job is paid in full, so there's nothing to collect.");
+  if (!["done", "invoiced"].includes(j.status)) { await confirmBox({ title: "Create the Invoice First", body: "A lien case is for work that's done and invoiced but unpaid. Tap Mark Work Done, then Create Invoice.", ok: "OK", cancel: "" }); return; }
+  if (openLien(j.id)) return go("lien/" + openLien(j.id).id);
+  const old = S.liens.find(l => l.job_id === j.id && l.status !== "open");
+  if (old) {
+    const pick = await alertBox({ title: "Reopen the Earlier Lien Case?", body: "This job already had a lien case. Reopening it keeps every step and date you entered.", buttons: [{ label: "Reopen Case", value: "reopen", role: "default" }, { label: "Start New Case", value: "new" }, { label: "Cancel", value: null, role: "cancel" }] });
+    if (pick === null) return;
+    if (pick === "reopen") {
+      const od = JSON.parse(JSON.stringify(old.data || {})); delete od.track; delete od.writtenOff;
+      const { error } = await sb.from("shop_liens").update({ status: "open", data: od }).eq("id", old.id); if (error) return toast(friendly(error));
+      await reload(); go("lien/" + old.id); toast("Lien case reopened.", null, { ok: true }); return;
+    }
+  }
+  const a = ageDays(j) ?? 0;
+  if (a < 30 && !(await confirmBox({ title: `Start a Lien Case After ${plural(a, "Day")}?`, body: "Most shops send a reminder or two before starting a lien case.", ok: "Start Lien Case" }))) return;
+  const ind = S.account.industry;
+  let track = j.kind === "property" ? (ind === "subcontractor" ? "sub" : "gc") : (ind === "towing" ? "tow" : "repair");
+  const opts = j.kind === "property" ? ["gc", "sub"] : ["repair", "tow"];
+  openModal(`<form id="lnForm" novalidate><div style="display:grid;gap:18px"><h2>Start Lien Case</h2><div class="mtitle-sub">${esc(jobName(j))} · ${money(balance(j))} owed</div>
+    <div class="field"><span class="flabel" id="lnTrackL">Which fits?</span><div class="choices" role="radiogroup" aria-labelledby="lnTrackL">${opts.map(k => `<button type="button" class="choice" role="radio" data-track="${k}" aria-pressed="${k === track}" aria-checked="${k === track}"><b>${esc(K.TRACKS[k].label)}</b><span>${esc(K.TRACKS[k].blurb)}</span></button>`).join("")}</div></div>
+    ${j.kind === "property" ? "" : `<div class="field"><span class="flabel req" id="lnHaveL">Where is the vehicle?</span>
+      <div class="seg" role="radiogroup" aria-labelledby="lnHaveL" id="lnHave"><button type="button" role="radio" data-have="1" aria-checked="false">At the Shop</button><button type="button" role="radio" data-have="0" aria-checked="false">Given Back</button></div>
+      <div class="hint">This decides which Kansas steps apply.</div></div>
+      <div class="field" id="lnRelF" hidden><label class="req" for="lnRel">Date you gave it back</label><input id="lnRel" type="date" max="${todayISO()}" min="${esc(j.completed_on || "")}"></div>`}
+    <div class="hint">Everything known from the job and customer is filled in for you. The lien case then walks you through one step at a time.</div>
+    <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Start</button></div></div></form>`);
+  $("modal").querySelectorAll("[data-track]").forEach(b => b.addEventListener("click", () => { track = b.dataset.track; $("modal").querySelectorAll("[data-track]").forEach(x => { x.setAttribute("aria-pressed", x === b); x.setAttribute("aria-checked", x === b); }); }));
+  let have = null;
+  $("modal").querySelectorAll("[data-have]").forEach(b => b.addEventListener("click", () => { have = b.dataset.have === "1"; fieldErr("lnHave", ""); $("modal").querySelectorAll("[data-have]").forEach(x => x.setAttribute("aria-checked", x === b)); $("lnRelF").hidden = have; }));
+  gateSave(() => j.kind === "property" || (have === true || (have === false && !!val("lnRel"))));
+  $("lnForm").addEventListener("submit", e => {
+    e.preventDefault();
+    if (j.kind !== "property") {
+      if (have === null) return fieldErr("lnHave", "Pick At the Shop or Given Back.");
+      if (!have && !dateRule("lnRel", { required: true, min: j.completed_on || null, minLabel: "the day the work was done" })) return;
+    }
+    return busy(e.submitter, async () => {
+    const c = cust(j.customer_id) || {};
+    const data = { claimant: { name: S.account.name, address: S.account.address, phone: S.account.phone },
+      owner: { name: c.name || "", address: c.address || "" }, contractor: {},
+      vehicle: j.kind === "property" ? {} : { ...(j.vehicle || {}) },
+      property: j.kind === "property" ? { address: j.property?.address || "", county: j.property?.county || "", legal: "" } : {},
+      residential: !!j.property?.residential, newResidential: false, amount: String(balance(j)), description: j.title || j.description || "",
+      dates: { lastWork: j.completed_on || "", ...(track === "tow" ? { possession: j.completed_on || "" } : {}), ...(have === false ? { released: val("lnRel") } : {}) }, saleTime: "10:00 AM", done: {} };
+    const { data: row, error } = await sb.from("shop_liens").insert({ account_id: S.account.id, job_id: j.id, track, data }).select().single();
+    if (error) return toast(friendly(error));
+    await reload(); await closeModal(true); go("lien/" + row.id); toast("Lien case started. Follow the steps from the top.", null, { ok: true });
+  }); });
+}
+function renderLiens() {
+  const open = S.liens.filter(l => l.status === "open"), closed = S.liens.filter(l => l.status !== "open");
+  const row = l => { const c = lienData(l); const n = guidedNext(c); const st = n && n.date ? K.status(c, n) : null;
+    return `<a class="row" href="#lien/${l.id}"><div style="min-width:0"><div class="t">${esc(lienLabel(l))}</div><div class="s">${esc(K.TRACKS[l.track].label)} · ${money(c.amount)}${n && l.status === "open" ? " · Next: " + esc(n.title) : ""}</div>
+      <div style="margin-top:4px;display:flex;gap:8px;flex-wrap:wrap">${l.status !== "open" ? `<span class="chip done">${icon("check")}Closed</span>` : st ? `<span class="chip ${st.cls}">${esc(st.txt)}</span><span class="small date">Due ${esc(K.fmt(n.date))}</span>` : n ? `<span class="chip up">Next step ready</span>` : `<span class="chip done">${icon("check")}All steps done</span>`}</div></div>${chev()}</a>`; };
+  $("main").innerHTML = `
+    <div class="pagehead"><h1 class="large">Lien Cases</h1><p class="lede">Kansas lien paperwork, one step at a time. Start one from any job that's 30 or more days unpaid.</p></div>
+    <section class="group"><h2 class="ghead">Open <span class="count">${open.length}</span></h2><div class="list">${open.length ? open.map(row).join("") : `<div class="empty">No open lien cases.</div>`}</div></section>
+    ${closed.length ? `<details class="panel"><summary>Closed · ${closed.length}</summary><div class="inner"><div class="list">${closed.map(row).join("")}</div></div></details>` : ""}
+    ${LEGAL}`;
+}
+let currentLien = null, currentDoc = null, saveT = null, saveState = "saved", lastLienStep = "";
+function renderLien(id) {
+  const l = S.liens.find(x => x.id === id);
+  if (!l) { $("main").innerHTML = `<div class="allclear"><div class="ok"><span>This lien case isn't here anymore.</span></div><div class="hint">It may have been deleted on another device.</div><a class="btn" href="#liens">Show All Lien Cases</a></div>`; return; }
+  currentLien = l; const c = lienData(l); const veh = c.track === "repair" || c.track === "tow";
+  const job = l.job_id && jobById(l.job_id); const closed = l.status !== "open";
+  const n = guidedNext(c); const miss = missingFor(c); const ui = n ? (STEP_UI[n.key] || { label: "Mark Step Done" }) : null;
+  const all = guidedSteps(c);
+  const st = n && n.date ? K.status(c, n) : null;
+  const docLabel = k => K.docsFor(c).find(d => d.key === k)?.label || "Letter";
+  $("main").innerHTML = `
+    <div class="head"><p class="eyebrow">${esc(K.TRACKS[c.track].label)} lien · ${esc(K.TRACKS[c.track].law)}${closed ? " · Closed" : ""}</p><h1 class="title1">${esc(lienLabel(l))}</h1>
+      <div class="amountline"><span class="n">${money(c.amount)}</span><span class="l">owed</span></div>
+      ${job ? `<div><a class="linkbtn" href="#job/${job.id}">${icon("car")}Open Job: ${esc(job.title || vehicleText(job))}</a></div>` : `<div class="small">Not linked to a job</div>`}</div>
+    ${closed ? `<div class="nextcard good"><div class="title3">This case is closed</div><div class="hint">${job && job.status === "paid" ? "The customer paid in full. Print the release below and give it to them." : (l.data?.writtenOff ? "Written off: closed without payment. Tap Reopen Case to try collecting again." : job && balance(job) > 0 ? "This case closed when the invoice was paid. That payment was voided, so the invoice is owed again. Tap Reopen Case to keep going." : "Closed without payment.")}</div>${job && !(balance(job) > 0) ? "" : `<div class="row2"><button class="btn" type="button" data-act="reopen-lien" data-busy="Reopening…">Reopen Case</button></div>`}</div>`
+    : n ? `<div class="nextcard ${st && st.cls === "over" ? "urgent" : ""}"><p class="eyebrow">Step ${all.indexOf(all.find(s => s.key === n.key)) + 1} of ${all.length}</p><div class="title3">${esc(n.title)}</div>
+        <div class="hint">${esc(n.detail)}${ui.help ? " " + esc(ui.help) : ""}</div>
+        ${n.date ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="small date">Due ${esc(K.fmt(n.date))}</span> <span class="chip ${st.cls}">${esc(st.txt)}</span></div>` : ""}
+        ${n.key === "notice" && !closed ? `<div class="grid">${lfield(c, "dates.saleDate", "Sale date (prints on the letter)", { suffix: "-n", type: "date", min: K.iso(earliestSale(c, todayISO()) || K.TODAY), nomax: true })}${lfield(c, "saleTime", "Sale time", { suffix: "-n", type: "time" })}</div>
+        <div class="hint">If you mail the notice today, the earliest legal sale date is <b>${esc(K.fmt(earliestSale(c, todayISO()) || K.TODAY))}</b>.</div>` : ""}
+        ${ui.doc && miss.length ? `<div class="notice bad"><div class="ni">${icon("exclam")}<b>Fill these in before sending letters:</b></div><div class="grid">${miss.map(m => lfield(c, m.path, m.label)).join("")}</div></div>` : ""}
+        <div class="row2">${ui.doc ? `<button class="btn" type="button" data-act="print-doc" data-doc="${ui.doc}">${icon("print")}Print ${esc(docLabel(ui.doc))}</button>` : ""}
+          <button class="btn primary big" type="button" data-act="step-done" data-step="${n.key}">${esc(ui.label)}</button>
+          ${ui.skip ? `<button class="btn" type="button" data-act="step-skip" data-step="${n.key}">${esc(ui.skip)}</button>` : ""}</div></div>`
+    : `<div class="nextcard good"><div class="title3">Every step is done</div><div class="hint">When the money comes in, add the payment on the job and this case closes on its own. If you're giving up on it, close it below.</div></div>`}
+    <div class="cols">
+      <section>${(() => {
+        const allS = K.steps(c); const isSk = s => s.key === "extension" && c.done.extensionSkip;
+        const done = allS.filter(s => c.done[s.key] || isSk(s)); const up = allS.filter(s => !c.done[s.key] && !isSk(s) && !(n && s.key === n.key)).sort((a, b) => (all.some(x => x.key === a.key) ? 1 : 0) - (all.some(x => x.key === b.key) ? 1 : 0));
+        const li = s => { const stt = K.status(c, s); const skipped = isSk(s); const num = all.indexOf(all.find(x => x.key === s.key)) + 1;
+          return `<li class="step ${c.done[s.key] ? "isdone" : ""}"><span class="snum ${num ? "" : s.kind === "info" ? "note" : "cal"}" aria-hidden="true">${c.done[s.key] ? "✓" : skipped ? "–" : num || (s.kind === "info" ? "i" : "•")}</span>
+          <div><div class="t">${esc(s.title)}</div><div class="d">${esc(s.detail)}</div>${s.cite ? `<details class="why"><summary>Why?</summary><span class="cite">${esc(s.cite)}</span></details>` : ""}
+          ${(c.done[s.key] || skipped) && !closed ? `<div class="undo"><button class="linkbtn" type="button" data-act="step-undo" data-step="${s.key}">${icon("undo")}Mark Not Done</button></div>` : ""}</div>
+          <div class="when">${s.kind === "info" || !s.date ? "" : `<span class="wdate">${s.kind === "after" ? "not before " : ""}${esc(K.fmt(s.date))}</span>`}<span class="chip ${skipped ? "info" : stt.cls}">${esc(skipped ? "Skipped" : stt.txt)}</span></div></li>`; };
+        const nUp = up.filter(s => all.some(x => x.key === s.key)).length;
+        return `<details class="panel" ${closed ? "" : "open"}><summary>Coming Up · ${plural(nUp, "step")}${up.length !== nUp ? ", plus notes" : ""}</summary><div class="inner">${n ? `<div class="nowline"><span class="snum now" aria-hidden="true">${all.indexOf(all.find(s => s.key === n.key)) + 1}</span>Now: ${esc(n.title)}</div>` : ""}${up.length ? `<ul class="steps">${up.map(li).join("")}</ul>` : `<div class="hint">Nothing after this step.</div>`}</div></details>
+          <details class="panel" style="margin-top:12px"><summary>Done · ${done.length}</summary><div class="inner">${done.length ? `<ul class="steps">${done.map(li).join("")}</ul>` : `<div class="hint">No steps done yet.</div>`}</div></details>`; })()}</section>
+      <section class="stick group" aria-labelledby="docsH"><h2 class="ghead" id="docsH">Letters and Forms</h2><div class="docs" id="docs" role="radiogroup" aria-label="Pick a letter or form"></div><div class="sheetdoc" id="sheet" tabindex="0" aria-label="Letter preview"></div>
+        <div class="sheetbar"><button class="btn" type="button" data-act="print-doc">${icon("print")}Print</button><button class="btn" type="button" data-act="copy-doc">Copy Text</button></div><div class="small" id="missing"></div></section>
+    </div>
+    <details class="panel" id="factsPanel"><summary>Case Details <span class="savestate" id="saveState"></span></summary><div class="grid" id="facts">${factsForm(c, veh)}</div></details>
+    ${!closed ? `<div class="list"><button class="row" type="button" data-act="close-lien"><span class="lead">${icon("checkcircle", "icon tint")}<span class="t">Close Case…</span></span>${chev()}</button></div>` : ""}
+    <details class="dangerzone"><summary>${icon("trash")}Delete Lien Case…</summary><div style="display:grid;gap:12px"><div class="hint">Its steps and dates are lost for good. The job and payments stay.</div><div><button class="btn destructive" type="button" data-act="del-lien">${icon("trash")}Delete Lien Case</button></div></div></details>
+    ${LEGAL}`;
+  const stepKey = l.id + (n ? n.key : "");
+  if (stepKey !== lastLienStep) { lastLienStep = stepKey; if (ui && ui.doc) currentDoc = ui.doc; else if (closed) currentDoc = "release"; }
+  renderDocs(); showSave();
+}
+function lfield(c, path, label, opts = {}) {
+  const id = "lf-" + path.replace(/\./g, "-") + (opts.suffix || ""); let v = get(c, path) ?? "";
+  if (opts.type === "check") return `<div class="field check"><input type="checkbox" id="${id}" data-path="${path}" ${v ? "checked" : ""}><label for="${id}">${esc(label)}</label></div>`;
+  if (opts.type === "textarea") return `<div class="field wide"><label for="${id}">${esc(label)}</label><textarea id="${id}" data-path="${path}" rows="2">${esc(v)}</textarea></div>`;
+  if (opts.type === "time") return `<div class="field"><label for="${id}">${esc(label)}</label><input id="${id}" data-path="${path}" type="time" step="900" value="${esc(to24(v))}"></div>`;
+  return `<div class="field ${opts.wide ? "wide" : ""}"><label for="${id}">${esc(label)}</label><input id="${id}" data-path="${path}" type="${opts.type || "text"}" value="${esc(v)}" ${opts.type === "date" && !opts.nomax ? `max="${todayISO()}"` : ""} ${opts.min ? `min="${esc(opts.min)}"` : ""}></div>`;
+}
+function factsForm(c, veh) {
+  const f = (p, l, o = {}) => lfield(c, p, l, { ...o, suffix: "-f" });
+  let h = `<div class="grouplabel">Your shop</div>${f("claimant.name", "Business name")}${f("claimant.phone", "Phone")}${f("claimant.address", "Business address", { wide: true })}
+    <div class="grouplabel">${veh ? "Owner" : "Property owner"}</div>${f("owner.name", "Owner name")}${f("owner.address", "Owner mailing address", { wide: true })}
+    ${c.track === "sub" ? f("contractor.name", "General contractor") + f("contractor.address", "Contractor address") : ""}
+    <div class="grouplabel">${veh ? "Vehicle" : "Property"} and money</div>`;
+  if (veh) h += f("vehicle.year", "Year") + f("vehicle.make", "Make") + f("vehicle.model", "Model") + f("vehicle.vin", "VIN or serial") + f("vehicle.plate", "Plate") + f("lienholders", "Lienholders on the title (names and addresses, or None)", { type: "textarea" });
+  else h += f("property.address", "Property address", { wide: true }) + f("property.county", "County") + f("property.legal", "Legal description") + f("residential", "Someone's home (residential)", { type: "check" }) + (c.residential ? f("newResidential", "Brand-new home construction", { type: "check" }) : "");
+  h += (currentLien && currentLien.job_id && jobById(currentLien.job_id) ? `<div class="field"><span class="flabel">Amount owed</span><div><b class="num">${money(c.amount)}</b></div><div class="hint">Comes from the job and updates when they pay.</div></div>` : f("amount", "Amount owed ($)")) + f("description", "What the work was", { type: "textarea" }) + `<div class="grouplabel">Dates</div>`;
+  if (c.track === "repair") h += f("dates.lastWork", "Work finished", { type: "date" }) + f("dates.released", "Gave the car back (leave blank if you still have it)", { type: "date" }) + f("dates.noticeMailed", "Notice of sale mailed", { type: "date" }) + f("dates.saleDate", "Sale date", { type: "date", nomax: true }) + f("saleTime", "Sale time", { type: "time" }) + f("dates.filed", "Lien filed with register of deeds", { type: "date" });
+  if (c.track === "tow") h += f("dates.possession", "Towed in on", { type: "date" }) + f("dates.verification", "DMV verification received", { type: "date" }) + f("dates.noticeMailed", "Notice of sale mailed", { type: "date" }) + f("dates.saleDate", "Auction date", { type: "date", nomax: true }) + f("saleTime", "Auction time", { type: "time" });
+  if (c.track === "gc" || c.track === "sub") h += f("dates.lastWork", "Last day you worked or delivered materials", { type: "date" }) + f("dates.filed", "Lien statement filed", { type: "date" });
+  return h;
+}
+function renderDocs() {
+  const c = lienData(currentLien); const docs = K.docsFor(c);
+  if (!docs.some(d => d.key === currentDoc)) currentDoc = (currentLien.status !== "open" ? "release" : null) || docs[0].key;
+  if (!docs.some(d => d.key === currentDoc)) currentDoc = docs[0].key;
+  $("docs").innerHTML = docs.map(d => `<button class="chipbtn docbtn" type="button" role="radio" data-doc="${d.key}" aria-checked="${d.key === currentDoc}"><span class="ck">${icon("check")}</span>${esc(d.label)}</button>`).join("");
+  const text = K.renderDoc(c, currentDoc);
+  $("sheet").innerHTML = esc(text).replace(/⟦(.*?)⟧/g, '<span class="ph">[$1]</span>');
+  const n = (text.match(/⟦/g) || []).length;
+  $("missing").innerHTML = n ? `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:8px"><span>${plural(n, "blank")} to fill in, highlighted.</span><button class="btn sm" type="button" data-act="fill-blanks">Fill In Blanks</button></div>` : `<div style="margin-top:8px">${icon("checkcircle")} Ready to print.</div>`;
+  const pb = document.querySelector(".sheetbar [data-act=print-doc]"); if (pb) pb.innerHTML = icon("print") + (n ? "Print Draft" : "Print");
+}
+function showSave() {
+  const el = $("saveState"); if (!el) return;
+  el.className = "savestate" + (saveState === "error" ? " err" : "");
+  el.innerHTML = saveState === "saving" ? "· Saving…" : saveState === "error" ? `· Not saved. <button class="linkbtn" type="button" data-act="retry-save">Try Again</button>` : saveState === "saved" ? "· Saved" : "";
+}
+function saveLienSoon(delay = 600) {
+  clearTimeout(saveT); saveState = "saving"; showSave();
+  const l = currentLien;
+  saveT = setTimeout(async () => {
+    const data = { ...l.data }; delete data.track;
+    const { error } = await sb.from("shop_liens").update({ data }).eq("id", l.id);
+    saveState = error ? "error" : "saved"; showSave(); if (error) toast(friendly(error));
+  }, delay);
+}
+window.addEventListener("beforeunload", e => { if (saveState === "saving" || saveState === "error" || (modalDirty && !$("ajForm"))) { e.preventDefault(); e.returnValue = ""; } });
+
+function earliestSale(c, mailed) {
+  if (c.track === "tow") return [K.addDays(K.D(c.dates.possession), 30), K.addDays(K.D(mailed), 15)].filter(Boolean).sort((a, b) => b - a)[0] || null;
+  return K.addDays(K.D(mailed), 10);
+}
+function stepDone(key) {
+  const l = currentLien; const c = lienData(l); const ui = STEP_UI[key] || {};
+  const step = guidedSteps(c).find(s => s.key === key);
+  const finish = async (patch, btn) => busy(btn, async () => {
+    const data = JSON.parse(JSON.stringify(l.data)); delete data.track; data.done = data.done || {};
+    const prevVals = Object.fromEntries(Object.keys(patch || {}).map(p => [p, get(data, p) ?? ""])); const prevDone = !!data.done[key];
+    if (patch) Object.entries(patch).forEach(([p, v]) => setp(data, p, v));
+    data.done[key] = true;
+    const { error } = await sb.from("shop_liens").update({ data }).eq("id", l.id);
+    if (error) return toast(friendly(error));
+    await closeModal(true); await reload(); route(true);
+    toast("Step done. The next one is at the top.", { label: "Undo Step", run: async () => {
+      const now = S.liens.find(x => x.id === l.id); if (!now) return;
+      const back = JSON.parse(JSON.stringify(now.data)); delete back.track; back.done = back.done || {};
+      back.done[key] = prevDone; Object.entries(prevVals).forEach(([p, v]) => setp(back, p, v));
+      const { error: e2 } = await sb.from("shop_liens").update({ data: back }).eq("id", l.id);
+      if (e2) return toast(friendly(e2)); await reload(); route(true); toast("Step undone.");
+    } }, { ok: true });
+  });
+  if (ui.doc && missingFor(c).length) { toast("Fill in the details marked in red on this screen first."); const f = document.querySelector(".notice.bad input,.notice.bad textarea"); if (f) f.focus(); return; }
+  if (!ui.ask) {
+    confirmBox({ title: "Mark This Step Done?", body: `<b>${esc(step?.title || ui.label)}</b><br>Only mark it once it's really done. You can undo it later.`, ok: "Mark Done" }).then(ok => ok && finish(null, null));
+    return;
+  }
+  if (ui.ask === "lienholders") {
+    openModal(`<form id="slForm" novalidate><div style="display:grid;gap:18px"><h2>Lienholders</h2>
+      <div class="hint">A lienholder is the bank or lender listed on the title (if the car has a loan). Every one of them gets the notice of sale. If the title shows none, type None.</div>
+      <div class="field"><label class="req" for="slText">Lienholder names and mailing addresses</label><textarea id="slText" rows="3">${esc(c.lienholders || "")}</textarea></div>
+      <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
+    gateSave(() => !!val("slText"));
+    $("slForm").addEventListener("submit", e => { e.preventDefault(); if (!val("slText")) return fieldErr("slText", "Type the lienholders, or None."); finish({ lienholders: val("slText") }, e.submitter); });
+  }
+  if (ui.ask === "filed") {
+    openModal(`<form id="sfForm" novalidate><div style="display:grid;gap:18px"><h2>Lien Statement Filed</h2><div class="field"><label class="req" for="sfDate">Filed on</label><input id="sfDate" type="date" max="${todayISO()}" value="${todayISO()}"></div>
+      <div class="hint">This starts the 1-year clock to enforce the lien.</div><div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
+    gateSave(() => !!val("sfDate"));
+    $("sfForm").addEventListener("submit", e => { e.preventDefault(); if (dateRule("sfDate", { required: true })) finish({ "dates.filed": val("sfDate") }, e.submitter); });
+  }
+  if (ui.ask === "verify") {
+    openModal(`<form id="svForm" novalidate><div style="display:grid;gap:18px"><h2>DMV Verification</h2>
+      <div class="field"><label for="svDate">Date you got the DMV reply <span class="opt">(leave blank if you're still waiting)</span></label><input id="svDate" type="date" max="${todayISO()}" min="${esc(c.dates.possession || "")}"></div>
+      <div class="hint">Once the reply comes in, you have 15 days to mail the notice of sale.</div><div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
+    $("svForm").addEventListener("submit", e => { e.preventDefault(); if (dateRule("svDate", { min: c.dates.possession, minLabel: "the tow date" })) finish(val("svDate") ? { "dates.verification": val("svDate") } : null, e.submitter); });
+  }
+  if (ui.ask === "notice") {
+    if (c.track === "tow" && !c.dates.verification) { toast("Enter the date the DMV verification came back first, under Case Details."); return; }
+    openModal(`<form id="snForm" novalidate><div style="display:grid;gap:18px"><h2>Notice of Sale</h2>
+      <div class="hint">The notice has to tell the owner the sale date, so pick both here.</div>
+      <div class="grid"><div class="field"><label class="req" for="snMailed">Mailed on (certified)</label><input id="snMailed" type="date" max="${todayISO()}" value="${todayISO()}"></div>
+        <div class="field"><label class="req" for="snSale">Sale date</label><input id="snSale" type="date" value="${esc(c.dates.saleDate || "")}"></div>
+        <div class="field"><label for="snTime">Sale time</label><input id="snTime" type="time" step="900" value="${esc(to24(c.saleTime || "10:00 AM"))}"></div></div>
+      <div class="hint" id="snHint"></div>
+      <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
+    const hint = () => { const e = earliestSale(c, val("snMailed")); $("snHint").textContent = e ? `Earliest legal sale date: ${K.fmt(e)}.` : ""; if (e) $("snSale").min = K.iso(e); };
+    $("snMailed").addEventListener("input", hint); hint();
+    gateSave(() => !!val("snMailed") && !!val("snSale"));
+    $("snForm").addEventListener("submit", e => {
+      e.preventDefault();
+      if (!dateRule("snMailed", { required: true })) return;
+      const earliest = earliestSale(c, val("snMailed"));
+      if (!dateRule("snSale", { required: true, notFuture: false, min: earliest ? K.iso(earliest) : null, minLabel: earliest ? K.fmt(earliest) + " (the earliest the law allows)" : "" })) return;
+      if (c.track === "tow" && c.dates.verification && K.daysFrom(K.addDays(K.D(c.dates.verification), 15)) < 0 && val("snMailed") > K.iso(K.addDays(K.D(c.dates.verification), 15))) toast("That's more than 15 days after the DMV reply. Check with an attorney.");
+      finish({ "dates.noticeMailed": val("snMailed"), "dates.saleDate": val("snSale"), saleTime: to12(val("snTime")) }, e.submitter);
+    });
+  }
+  if (ui.ask === "sale") {
+    const earliest = c.dates.noticeMailed ? earliestSale(c, c.dates.noticeMailed) : null;
+    openModal(`<form id="ssForm" novalidate><div style="display:grid;gap:18px"><h2>Sale Done</h2>
+      <div class="field"><label class="req" for="ssDate">Date the sale happened</label><input id="ssDate" type="date" max="${todayISO()}" value="${esc(c.dates.saleDate && c.dates.saleDate <= todayISO() ? c.dates.saleDate : todayISO())}"></div>
+      <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
+    gateSave(() => !!val("ssDate"));
+    $("ssForm").addEventListener("submit", e => { e.preventDefault(); if (dateRule("ssDate", { required: true, min: earliest ? K.iso(earliest) : null, minLabel: earliest ? K.fmt(earliest) + " (the earliest legal date)" : "" })) finish({ "dates.saleDate": val("ssDate") }, e.submitter); });
+  }
+}
+// marking a step not done is itself reversible, so it happens right away with an Undo
+async function stepUndo(key) {
+  const l = currentLien;
+  const data = JSON.parse(JSON.stringify(l.data)); delete data.track; data.done = { ...(data.done || {}) };
+  const was = { done: !!data.done[key], skip: !!data.done.extensionSkip };
+  if (key === "extension") delete data.done.extensionSkip;
+  data.done[key] = false;
+  const { error } = await sb.from("shop_liens").update({ data }).eq("id", l.id); if (error) return toast(friendly(error));
+  await reload(); route(true);
+  toast("Step moved back to the to-do list.", { label: "Undo", run: async () => {
+    const now = S.liens.find(x => x.id === l.id); if (!now) return;
+    const back = JSON.parse(JSON.stringify(now.data)); delete back.track; back.done = { ...(back.done || {}) }; back.done[key] = was.done; if (was.skip) back.done.extensionSkip = true;
+    const { error: e2 } = await sb.from("shop_liens").update({ data: back }).eq("id", l.id); if (e2) return toast(friendly(e2)); await reload(); route(true);
+  } });
+}
+async function stepSkip(key) {
+  const l = currentLien; const c = lienData(l);
+  if (!(await confirmBox({ title: "Skip the Extension?", body: "You'll file the lien by the regular deadline.", ok: "Skip Extension" }))) return;
+  c.done.extensionSkip = true; const data = { ...c }; delete data.track;
+  const { error } = await sb.from("shop_liens").update({ data }).eq("id", l.id); if (error) return toast(friendly(error));
+  await reload(); route(true);
+}
+async function closeLienCase() {
+  const l = currentLien; const job = l.job_id && jobById(l.job_id);
+  openModal(`<div style="display:grid;gap:18px"><h2>Close Case</h2>
+    <div class="choices">${job && job.status !== "paid" ? `<button type="button" class="choice" id="clPaid"><b>They Paid</b><span>Add the payment. The case closes on its own.</span></button>` : ""}
+      <button type="button" class="choice" id="clGive"><b>Close Without Payment</b><span>You're writing it off or dropping the lien. Today stops reminding you about this invoice.</span></button></div>
+    <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button></div></div>`);
+  if ($("clPaid")) $("clPaid").addEventListener("click", async () => { await closeModal(true); payModal(job); });
+  $("clGive").addEventListener("click", async () => {
+    await closeModal(true);
+    if (!(await confirmBox({ title: "Close Without Payment?", body: "The invoice stays on record under Written Off, but Today won't remind you about it anymore. You can reopen the case later.", ok: "Close Case" }))) return;
+    const data = JSON.parse(JSON.stringify(l.data)); delete data.track; data.writtenOff = true;
+    const { error } = await sb.from("shop_liens").update({ status: "closed", data }).eq("id", l.id); if (error) return toast(friendly(error));
+    await reload(); route(true); toast("Case closed. The invoice is under Written Off in Money Owed.");
+  });
+}
+function printDoc(key) {
+  const c = lienData(currentLien); const k = key || currentDoc; const label = K.docsFor(c).find(d => d.key === k)?.label || "Document";
+  const text = K.renderDoc(c, k);
+  const blanks = (text.match(/⟦/g) || []).length;
+  const go2 = () => {
+    const w = window.open("", "_blank");
+    if (!w) { toast("The print window was blocked. Allow pop-ups for daleskc.com, or use Copy Text."); return; }
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(label)}</title><style>${LETTER_CSS}</style></head><body>${esc(text.replace(/⟦(.*?)⟧/g, "________________"))}</body></html>`);
+    w.document.close(); w.focus(); setTimeout(() => w.print(), 250);
+  };
+  if (blanks) alertBox({ title: `${plural(blanks, "Blank")} Still Empty`, body: "The printout will have lines to fill in by hand. It's better to fill them in under Case Details first.", buttons: [{ label: "Fill In Blanks", value: "fill", role: "default" }, { label: "Print Anyway", value: "print" }, { label: "Cancel", value: null, role: "cancel" }] }).then(v => { if (v === "print") go2(); else if (v === "fill") { const d = $("factsPanel"); if (d) { d.open = true; d.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); } } });
+  else go2();
+}
+
+// ================= SETTINGS =================
+function renderSettings() {
+  const a = S.account;
+  const big = document.documentElement.classList.contains("big");
+  const r = (ic, t, s, act, extra = "", trail = chev()) => `<button class="row" type="button" data-act="${act}" ${extra}><span class="lead">${icon(ic, "icon tint")}<span style="min-width:0"><span class="t">${t}</span>${s ? `<span class="s" style="display:block">${s}</span>` : ""}</span></span>${trail}</button>`;
+  $("main").innerHTML = `
+    <div class="pagehead"><h1 class="large">Settings</h1><p class="lede">Signed in as <span class="selectable">${esc(S.user.email)}</span></p></div>
+    <div class="twocol">
+      <div style="display:grid;gap:24px;min-width:0">
+        <section class="group" aria-labelledby="stShopH"><h2 class="ghead" id="stShopH">Shop</h2>
+          <div class="list">${S.isOwner ? r("building", "Shop Info", esc([a.name, a.phone].filter(Boolean).join(" · ")), "edit-shop") : `<div class="row"><span class="lead">${icon("building")}<span><span class="t">${esc(a.name)}</span><span class="s" style="display:block">${esc(a.address)}${a.phone ? " · " + esc(a.phone) : ""}</span></span></span></div>`}</div>
+          <p class="gfoot">${S.isOwner ? "Printed on every invoice, letter and lien form." : "Only the owner or a co-owner can change shop info."}</p></section>
+        <section class="group" aria-labelledby="stDispH"><h2 class="ghead" id="stDispH">Display</h2>
+          <div class="list"><label class="row" for="bigSw"><span class="lead">${icon("text", "icon tint")}<span class="t">Larger Text</span></span><input type="checkbox" role="switch" class="switch" id="bigSw" data-act="text-size" ${big ? "checked" : ""}></label></div>
+          <p class="gfoot">When on, every word and button is bigger on this device. The iPhone's own text size setting works too.</p></section>
+        <section class="group" aria-labelledby="stHelpH"><h2 class="ghead" id="stHelpH">Help</h2>
+          <div class="list"><a class="row" href="#help"><span class="lead">${icon("help", "icon tint")}<span class="t">How to Use the Portal</span></span>${chev()}</a>
+            ${S.isOwner ? r("phone", "Who to Call for Help", esc([a.help_name || "Dale Jr.", a.help_phone].filter(Boolean).join(" · ")), "edit-help") : ""}</div></section>
+        <section class="group" aria-labelledby="stAppH"><h2 class="ghead" id="stAppH">App</h2>
+          <div class="list">
+            ${coarse ? `<a class="row" href="install.html"><span class="lead">${icon("download", "icon tint")}<span class="t">Add to Home Screen</span></span>${chev()}</a>` : `<a class="row" href="qr.html" target="_blank" rel="noopener"><span class="lead">${icon("qr", "icon tint")}<span style="min-width:0"><span class="t">Print Install Sign</span><span class="s" style="display:block">A QR code staff can scan to put the app on their phone</span></span></span>${chev()}</a>`}
+            <button class="row" type="button" data-act="install" id="installBtn" ${deferredInstall ? "" : "hidden"}><span class="lead">${icon("download", "icon tint")}<span class="t">Install on This Computer</span></span>${chev()}</button>
+          </div></section>
+        <section class="group" aria-labelledby="stBkH"><h2 class="ghead" id="stBkH">Backup</h2>
+          <div class="list">${r("download", "Download Jobs", "", "backup", 'data-id="jobs"', "")}${r("download", "Download Customers", "", "backup", 'data-id="customers"', "")}${r("download", "Download Payments", "", "backup", 'data-id="payments"', "")}</div>
+          <p class="gfoot">Spreadsheet copies you can open in Excel, Numbers or Google Sheets. Everything is also backed up automatically every day.</p></section>
+      </div>
+      <div style="display:grid;gap:24px;min-width:0">
+        <section class="group" aria-labelledby="stTeamH"><h2 class="ghead" id="stTeamH">Team</h2>
+          <div class="list">
+            <div class="row"><span class="lead">${icon("person")}<span class="member"><span class="memail">Shop owner${S.isDale ? ` · <span class="selectable">${esc(S.user.email)}</span> (you)` : ""}</span></span></span></div>
+            ${S.members.filter(m => m.active).map(m => `<div class="row"><span class="lead">${icon("person")}<span class="member"><span class="memail selectable">${esc(m.email || "Team member")}${m.user_id === S.user.id ? " (you)" : ""}</span>${m.co_owner ? `<span><span class="chip done">Co-owner</span></span>` : ""}</span></span>
+              ${S.isOwner && m.user_id !== S.user.id ? `<div class="acts"><button class="btn sm" type="button" data-act="toggle-coowner" data-id="${m.user_id}">${m.co_owner ? "Remove Co-owner…" : "Make Co-owner…"}</button><button class="btn sm destructive" type="button" data-act="rm-member" data-id="${m.user_id}">Remove…</button></div>` : ""}</div>`).join("")}
+            ${S.invites.filter(i => i.active).map(i => `<div class="row"><span class="lead">${icon("clock")}<span class="member"><span class="memail selectable">${esc(i.email)}</span><span class="small">Invited. Hasn't signed in yet.</span></span></span>${S.isOwner ? `<div class="acts"><button class="btn sm destructive" type="button" data-act="rm-invite" data-id="${esc(i.email)}">Cancel Invite</button></div>` : ""}</div>`).join("")}
+            ${S.isOwner ? r("team", "Add Team Member…", "", "add-member", "", "") : ""}
+          </div>
+          <p class="gfoot">People who can sign in and use the portal. Co-owners can also change shop info and the team.</p></section>
+        <section class="group" aria-labelledby="stAccH"><h2 class="ghead" id="stAccH">Account</h2>
+          <div class="list">${r("key", "Change Password…", "", "change-pw", "", "")}
+            <button class="row danger" type="button" data-act="sign-out"><span class="lead">${icon("out")}<span class="t">Sign Out</span></span></button></div></section>
+      </div>
+    </div>
+    ${LEGAL}`;
+}
+function shopModal() {
+  const a = S.account;
+  openModal(`<form id="shopForm" novalidate><div style="display:grid;gap:18px"><h2>Shop Info</h2><div class="hint">Printed on every invoice, letter and lien form.</div>
+    <div class="field"><label class="req" for="stName">Business name</label><input id="stName" autocomplete="organization" value="${esc(a.name)}"></div>
+    <div class="field"><label class="req" for="stAddr">Address</label><input id="stAddr" autocomplete="street-address" value="${esc(a.address)}"></div>
+    <div class="field"><label for="stPhone">Phone <span class="opt">(optional)</span></label><input id="stPhone" type="tel" inputmode="tel" autocomplete="tel" value="${esc(a.phone)}"></div>
+    <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
+  gateSave(() => !!val("stName") && !!val("stAddr"));
+  $("shopForm").addEventListener("submit", async e => {
+    e.preventDefault(); if (!S.isOwner) return; let ok = true;
+    if (!val("stName")) { fieldErr("stName", "Enter the business name."); ok = false; } else fieldErr("stName", "");
+    if (!val("stAddr")) { fieldErr("stAddr", "Enter the business address."); ok = false; } else fieldErr("stAddr", "");
+    if (!phoneOk(val("stPhone"))) { fieldErr("stPhone", "Enter a 10-digit phone number, or leave it blank."); ok = false; } else fieldErr("stPhone", "");
+    if (!ok) return;
+    await busy(e.submitter, async () => { const { error } = await sb.from("shop_accounts").update({ name: val("stName"), address: val("stAddr"), phone: fmtPhone(val("stPhone")) }).eq("id", S.account.id); if (error) return toast(friendly(error)); await reload(); await closeModal(true); route(true); toast("Shop info saved. New letters and invoices use it.", null, { ok: true }); });
+  });
+}
+function helpModal() {
+  const a = S.account;
+  openModal(`<form id="helpForm" novalidate><div style="display:grid;gap:18px"><h2>Who to Call</h2><div class="hint">Shows a Call button on the Help screen.</div>
+    <div class="field"><label for="hpName">Name</label><input id="hpName" autocomplete="off" value="${esc(a.help_name || "Dale Jr.")}"></div>
+    <div class="field"><label for="hpPhone">Phone</label><input id="hpPhone" type="tel" inputmode="tel" autocomplete="off" value="${esc(a.help_phone || "")}" placeholder="(913) 555-0100"></div>
+    <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
+  $("helpForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    if (!phoneOk(val("hpPhone"))) return fieldErr("hpPhone", "Enter a 10-digit phone number."); fieldErr("hpPhone", "");
+    await busy(e.submitter, async () => { const { error } = await sb.from("shop_accounts").update({ help_name: val("hpName") || "Dale Jr.", help_phone: fmtPhone(val("hpPhone")) }).eq("id", S.account.id); if (error) return toast(friendly(error)); await reload(); await closeModal(true); route(true); toast("Saved. The Help screen has a Call button now.", null, { ok: true }); });
+  });
+}
+function memberModal() {
+  openModal(`<form id="invForm" novalidate><div style="display:grid;gap:18px"><h2>Add Team Member</h2>
+    <div class="field"><label class="req" for="invEmail">Their email</label><input id="invEmail" type="email" inputmode="email" autocapitalize="off" autocomplete="off" placeholder="name@gmail.com"></div>
+    <div class="hint">Then tell them: open daleskc.com/portal, tap Create Account, use this same email, then tap the link in the email they get.</div>
+    <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Add</button></div></div></form>`);
+  gateSave(() => !!val("invEmail"));
+  $("invForm").addEventListener("submit", async e => {
+    e.preventDefault(); const em = val("invEmail").toLowerCase();
+    if (!em || !emailOk(em)) return fieldErr("invEmail", "Enter their full email address, like name@gmail.com.");
+    if (em === (S.user.email || "").toLowerCase()) return fieldErr("invEmail", "That's your own email. Enter the new team member's email.");
+    if (S.members.some(m => m.active && m.email === em) || S.invites.some(i => i.active && i.email === em)) return fieldErr("invEmail", "They're already on the team.");
+    await busy(e.submitter, async () => {
+      const { error } = await sb.from("shop_invites").upsert({ account_id: S.account.id, email: em, active: true });
+      if (error) return toast(friendly(error)); await reload(); await closeModal(true); route(true); toast(`${em} added. Tell them to create an account at daleskc.com/portal.`, null, { ok: true });
+    });
+  });
+}
+function passwordModal() {
+  openModal(`<form id="pwForm" novalidate><div style="display:grid;gap:18px"><h2>Change Password</h2>
+    <input type="email" autocomplete="username" value="${esc(S.user.email)}" hidden>
+    <div class="field"><label class="req" for="pw1">New password</label><input id="pw1" type="password" autocomplete="new-password"><div class="hint">Use at least 8 characters.</div></div>
+    <div class="field"><label class="req" for="pw2">Type it again</label><input id="pw2" type="password" autocomplete="new-password"></div>
+    <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
+  gateSave(() => !!$("pw1").value && !!$("pw2").value);
+  $("pw1").addEventListener("blur", () => fieldErr("pw1", $("pw1").value && $("pw1").value.length < 8 ? "Use at least 8 characters." : ""));
+  $("pwForm").addEventListener("submit", async e => {
+    e.preventDefault(); const a1 = $("pw1").value, a2 = $("pw2").value;
+    if (a1.length < 8) return fieldErr("pw1", "Use at least 8 characters."); fieldErr("pw1", "");
+    if (a1 !== a2) return fieldErr("pw2", "The two passwords don't match. Type the same password twice."); fieldErr("pw2", "");
+    await busy(e.submitter, async () => { const { error } = await sb.auth.updateUser({ password: a1 }); if (error) return toast(friendly(error)); await closeModal(true); toast("Password changed.", null, { ok: true }); });
+  });
+}
+function setBig(on) {
+  document.documentElement.classList.toggle("big", on);
+  try { localStorage.setItem("dab.big", on ? "1" : ""); } catch (e) { /* private mode */ }
+}
+
+// ================= global click handling =================
+document.addEventListener("click", async e => {
+  if ($("appView").hidden) return;
+  const t = e.target.closest("[data-act],[data-bucket],[data-doc],[data-href],[data-ajpick],[data-ajrm],[data-ajchip],[data-ajstart],[data-viewphoto],[data-paypick],[data-remsend]");
+  if (!t) return;
+  const id = t.dataset.id;
+  if (t.dataset.href && !e.target.closest("button,a,label,input")) { go(t.dataset.href); return; }
+  if (t.dataset.bucket) { if (t.getAttribute("aria-disabled") === "true") return; arBucket = t.dataset.bucket; renderMoney(); return; }
+  if (t.dataset.doc && !t.dataset.act) { currentDoc = t.dataset.doc; renderDocs(); const nb = document.querySelector(`.docbtn[data-doc="${currentDoc}"]`); if (nb) nb.focus(); return; }
+  if (t.dataset.paypick) { const j = jobById(t.dataset.paypick); await closeModal(true); if (j) payModal(j); return; }
+  if (t.dataset.remsend) { const j = jobById(id); if (j) remSend(t.dataset.remsend, j, t); return; }
+  // add-a-job form
+  if (AJ && $("ajForm")) {
+    if (t.dataset.ajpick) return ajPick(t.dataset.ajpick);
+    if (t.dataset.ajrm) { AJ.photos.splice(+t.dataset.ajrm, 1); ajThumbs(); return; }
+    if (t.dataset.ajchip) { const el = $("ajWork"); el.value = el.value ? el.value + ", " + t.dataset.ajchip.toLowerCase() : t.dataset.ajchip; modalDirty = true; saveDraft(); return; }
+    if (t.dataset.ajstart) { AJ.start = t.dataset.ajstart; fieldErr("ajHere", ""); modalDirty = true; $("modal").querySelectorAll("[data-ajstart]").forEach(b => b.setAttribute("aria-checked", b === t)); saveDraft(); return; }
+  }
+  if (t.dataset.viewphoto) { const p = S.photos.find(x => x.id === t.dataset.viewphoto); if (p) viewPhoto(p); return; }
+  const act = t.dataset.act; if (!act) return;
+  const j = id ? jobById(id) : null;
+  const OFFLINE_OK = new Set(["close", "back", "all-tasks", "new-job", "new-job-for", "search", "tip-off", "text-size", "aj-unpick", "print-doc", "copy-doc", "retry-queue", "discard-queue", "pause-upload", "resume-upload", "invoice", "print-invoice", "backup", "install", "print-help", "big-text"]);
+  const QUEUE_OK = new Set(["stage-start", "stage-done", "stage-invoice", "stage-back", "pay", "pay-pick"]);
+  if (!navigator.onLine && !OFFLINE_OK.has(act) && !QUEUE_OK.has(act)) { if (t.type === "checkbox") t.checked = !t.checked; toast("That needs the internet. While offline you can still add jobs, photos and payments and move jobs along."); return; }
+  if (j && j._pending && !OFFLINE_OK.has(act) && !QUEUE_OK.has(act)) { toast("This job is still uploading. Try again in a minute."); return; }
+  switch (act) {
+    case "close": e.preventDefault(); if (t.tagName === "A") { await closeModal(true); go(t.getAttribute("href").slice(1)); } else closeModal(); return;
+    case "back": return goBack();
+    case "new-job": return newJob();
+    case "cust-link": return j && busy(t, () => customerLink(j));
+    case "link-send": return j && linkSend(t.dataset.how, j, t);
+    case "link-off": return j && linkOff(j);
+    case "print-help": return printText("Shop portal help", "DALE'S AUTO BODY · SHOP PORTAL\nHow to use it\n\n" + HELP.map(([a, b], i) => `${i + 1}. ${a.toUpperCase()}\n   ${b}`).join("\n\n") + "\n\nWebsite: daleskc.com/portal");
+    case "big-text": { const on = !document.documentElement.classList.contains("big"); setBig(on); if (!$("overlay").hidden) await closeModal(true); route(true); toast(on ? "Larger Text is on. You can turn it off in Settings." : "Larger Text is off.", null, { ok: true }); return; }
+    case "text-size": { setBig(t.type === "checkbox" ? t.checked : id === "big"); route(true); const sw = $("bigSw"); if (sw) sw.focus(); return; }
+    case "tip-off": { tipOff = true; try { localStorage.setItem("dab.tipoff", "1"); } catch (e2) { /* private mode */ } route(true); return; }
+    case "all-tasks": showAllTasks = !showAllTasks; return route(true);
+    case "search": return openSearch();
+    case "invoice": return j && invoiceModal(j);
+    case "print-invoice": return j && printHtml(docKind(j) + " - " + (cust(j.customer_id)?.name || ""), invoiceHtml(j), INV_CSS);
+    case "email-invoice": { if (!j) return; const c = cust(j.customer_id); if (!c?.email) return; return busy(t, () => emailOrMailto(c.email, `${docKind(j)} from ${S.account.name}: ${vehicleText(j)}`, invoiceText(j))); }
+    case "backup": return backup(id);
+    case "install": if (deferredInstall) { deferredInstall.prompt(); deferredInstall = null; t.hidden = true; } return;
+    case "aj-unpick": return ajUnpick();
+    case "del-photo": { const p = S.photos.find(x => x.id === id); return p && deletePhoto(p); }
+    case "pause-upload": uploadPaused = true; pendingBar(); return;
+    case "resume-upload": uploadPaused = false; pendingBar(); return flushQueue();
+    case "retry-queue": { uploadPaused = false; for (const it of await IDB.all()) if (it.error) { delete it.error; await IDB.put(it); } await mergePending(); route(true); return flushQueue(); }
+    case "discard-queue": {
+      const all = await IDB.all(); const jobOf = i => i.jobId || i.job?.id || i.row?.job_id;
+      const deadJobs = new Set(all.filter(i => i.error && i.type === "job").map(i => i.job.id));
+      const bad = all.filter(i => i.error || deadJobs.has(jobOf(i)));
+      const extra = bad.length - all.filter(i => i.error).length;
+      if (!(await confirmBox({ title: `Delete ${plural(bad.length, "Unsent Change")}?`, body: `These are deleted from this device and never uploaded:<ul style="margin:8px 0 0;padding-inline-start:20px">${bad.map(i => { const jj = jobById(jobOf(i)); const nm = jj ? jobName(jj) : i.job ? `${i.customer?.name || cust(i.job.customer_id)?.name || "No customer"} · ${[i.job.vehicle?.year, i.job.vehicle?.make, i.job.vehicle?.model].filter(Boolean).join(" ")}` : "a job";
+        return `<li>${esc(i.type === "job" ? "New job: " + nm : i.type === "pay" ? `Payment of ${money(i.row.amount)} on ${nm}` : i.type === "photo" ? "Photo on " + nm : "A change to " + nm)}</li>`; }).join("")}</ul>${extra ? `<div style="margin-top:8px">That includes ${plural(extra, "item")} added to a job that never uploaded.</div>` : ""}`, ok: "Delete Changes", danger: true }))) return;
+      for (const it of bad) await IDB.del(it.qid); await mergePending(); saveSnapshot(); if (navigator.onLine) await reload(); return route(true); }
+    case "new-job-for": return newJob(id);
+    case "pay-pick": return payPick();
+    case "pay": return j && payModal(j);
+    case "void-pay": return voidPayment(id);
+    case "remind": return j && remindModal(j);
+    case "start-lien": return j && startLien(j);
+    case "stage-start": return j && busy(t, () => setStage(j, { status: "in_progress" }, "Work started. The job is In Shop now.", { status: "estimate" }, "Undo Start Work"));
+    case "stage-done": return j && stageDone(j);
+    case "stage-invoice": return j && stageInvoice(j);
+    case "stage-back": return j && busy(t, () => stageBack(j));
+    case "edit-job": return j && editJob(j);
+    case "del-job": return j && deleteJob(j);
+    case "new-customer": return customerModal(null);
+    case "edit-customer": return customerModal(cust(id));
+    case "del-customer": return deleteCustomer(cust(id));
+    case "step-done": return stepDone(t.dataset.step);
+    case "step-undo": return stepUndo(t.dataset.step);
+    case "step-skip": return stepSkip(t.dataset.step);
+    case "print-doc": return printDoc(t.dataset.doc);
+    case "copy-doc": { const text = K.renderDoc(lienData(currentLien), currentDoc).replace(/⟦(.*?)⟧/g, "[$1]"); try { await navigator.clipboard.writeText(text); toast("Letter copied.", null, { ok: true }); } catch { const r = document.createRange(); r.selectNodeContents($("sheet")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast("Letter selected. Copy it with Ctrl+C or Command-C."); } return; }
+    case "retry-save": return saveLienSoon(0);
+    case "fill-blanks": { const d = $("factsPanel"); if (!d) return; d.open = true; const empty = [...d.querySelectorAll("input[data-path]:not([type=checkbox]),textarea[data-path]")].find(i => !i.value.trim()); d.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); if (empty) setTimeout(() => empty.focus({ preventScroll: true }), 350); return; }
+    case "close-lien": return closeLienCase();
+    case "reopen-lien": return busy(t, async () => { { const rj = currentLien.job_id && jobById(currentLien.job_id); if (rj && !(balance(rj) > 0)) return toast("This job is paid in full, so there's nothing to collect."); } const rd = JSON.parse(JSON.stringify(currentLien.data)); delete rd.track; delete rd.writtenOff; const { error } = await sb.from("shop_liens").update({ status: "open", data: rd }).eq("id", currentLien.id); if (error) return toast(friendly(error)); await reload(); route(true); return toast("Case reopened.", null, { ok: true }); });
+    case "del-lien": { if (!(await confirmBox({ title: "Delete This Lien Case?", body: "Its steps and dates are lost for good. The job and payments stay.", ok: "Delete Lien Case", danger: true }))) return; const { error } = await sb.from("shop_liens").delete().eq("id", currentLien.id); if (error) return toast(friendly(error)); await reload(); go("liens"); return toast("Lien case deleted."); }
+    case "edit-shop": return S.isOwner && shopModal();
+    case "edit-help": return S.isOwner && helpModal();
+    case "add-member": return S.isOwner && memberModal();
+    case "change-pw": return passwordModal();
+    case "rm-member": { const m = S.members.find(x => x.user_id === id); if (!(await confirmBox({ title: "Remove From the Team?", body: `${esc(m?.email || "They")} won't be able to sign in to the shop portal anymore.`, ok: "Remove", danger: true }))) return; const { error } = await sb.from("shop_members").update({ active: false }).eq("account_id", S.account.id).eq("user_id", id); if (error) return toast(friendly(error)); await reload(); route(true); return toast("Removed from the team."); }
+    case "toggle-coowner": { const m = S.members.find(x => x.user_id === id); if (!m) return; if (!(await confirmBox({ title: m.co_owner ? "Remove Co-owner?" : "Make Co-owner?", body: m.co_owner ? "They keep using the portal but can't change shop info or the team." : "They'll be able to change shop info and add or remove team members.", ok: m.co_owner ? "Remove Co-owner" : "Make Co-owner" }))) return; const { error } = await sb.from("shop_members").update({ co_owner: !m.co_owner }).eq("account_id", S.account.id).eq("user_id", id); if (error) return toast(friendly(error)); await reload(); route(true); return; }
+    case "rm-invite": { const { error } = await sb.from("shop_invites").update({ active: false }).eq("account_id", S.account.id).eq("email", id); if (error) return toast(friendly(error)); await reload(); route(true); return toast("Invite canceled."); }
+    case "sign-out": {
+      await mergePending(); const n = queueCache.length;
+      if (!(await confirmBox({ title: "Sign Out?", body: n ? `<b>${plural(n, "change")} on this device ${n === 1 ? "hasn't" : "haven't"} uploaded yet</b> and will be lost. Get online first if you can.` : "You'll need your email and password to sign back in.", ok: "Sign Out", danger: !!n }))) return;
+      for (const it of queueCache) await IDB.del(it.qid).catch(() => {});
+      try { localStorage.removeItem(SNAP_KEY); localStorage.removeItem(ROUTE_KEY); localStorage.removeItem("dab.tabs.v1"); localStorage.removeItem(RECENT_KEY); localStorage.removeItem(DRAFT_KEY); } catch {}
+      userSignedOut = true; await sb.auth.signOut(); return; }
+  }
+});
+document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-href]")) { e.preventDefault(); go(e.target.dataset.href); } });
+
+document.addEventListener("change", e => {
+  const t = e.target; if (!t.dataset || !t.dataset.addphoto || !t.files?.length) return;
+  const j = jobById(t.dataset.addphoto); if (j) addPhotoToJob(j, t.files); t.value = "";
+});
+// drag photos onto the drop area (computers)
+["dragenter", "dragover"].forEach(ev => document.addEventListener(ev, e => { const z = e.target.closest?.("[data-drop]"); if (!z) return; e.preventDefault(); z.classList.add("over"); }));
+document.addEventListener("dragleave", e => { const z = e.target.closest?.("[data-drop]"); if (z && !z.contains(e.relatedTarget)) z.classList.remove("over"); });
+document.addEventListener("drop", e => {
+  const z = e.target.closest?.("[data-drop]"); if (!z) return; e.preventDefault(); z.classList.remove("over");
+  const files = [...(e.dataTransfer?.files || [])]; const j = jobById(z.dataset.drop);
+  if (j && files.length) addPhotoToJob(j, files);
+});
+// lien case-detail edits: save as you type, validate dates
+document.addEventListener("input", e => {
+  const t = e.target; if (!currentLien || !t.dataset.path || !$("main").contains(t)) return;
+  const c = lienData(currentLien);
+  let v = t.type === "checkbox" ? t.checked : t.type === "time" ? to12(t.value) : t.value;
+  if (t.dataset.path === "vehicle.vin") { const r = vinCheck(v); fieldErr(t.id, r.ok ? "" : r.msg); fieldWarn(t.id, r.ok ? r.warn || "" : ""); if (!r.ok) return; }
+  if (t.dataset.path === "amount" && v !== "" && Number.isNaN(parseMoney(v))) { fieldErr(t.id, "Enter a dollar amount, like 2400 or 2400.50."); return; } else if (t.dataset.path === "amount") fieldErr(t.id, "");
+  if (t.type === "date" && v && t.max && v > t.max && t.dataset.path !== "dates.saleDate") { fieldErr(t.id, "That date is in the future. Use today or earlier."); return; } else if (t.type === "date") fieldErr(t.id, "");
+  if (typeof v === "string") v = t.dataset.path === "amount" ? String(parseMoney(v) ?? "") : v.trim();
+  setp(c, t.dataset.path, v);
+  document.querySelectorAll(`[data-path="${t.dataset.path}"]`).forEach(o => { if (o !== t) { if (o.type === "checkbox") o.checked = !!v; else if (o.type === "time") o.value = to24(v); else o.value = v; } });
+  saveLienSoon();
+});
+document.addEventListener("change", e => {
+  const t = e.target; if (!currentLien || !t.dataset.path || !$("main").contains(t)) return;
+  if (t.dataset.path === "residential" || t.dataset.path === "newResidential") { const c = lienData(currentLien); if (t.dataset.path === "residential" && !t.checked) c.newResidential = false; clearTimeout(saveT); saveLienSoon(0); setTimeout(() => route(true), 50); return; }
+  if (document.activeElement && document.activeElement.closest(".notice")) return;
+  clearTimeout(saveT); saveLienSoon(0); setTimeout(() => { renderDocs(); }, 0);
+});
+document.addEventListener("focusout", e => {
+  const t = e.target; if (!currentLien || !t.dataset?.path || !t.closest?.(".notice")) return;
+  setTimeout(() => { if (!document.activeElement?.closest?.(".notice")) route(true); }, 700);
+});
+
+try { if (localStorage.getItem("dab.big")) document.documentElement.classList.add("big"); } catch (e) { /* private mode */ }
+// ================= start =================
+function showReset() { recovering = true; showOnly("authView"); setAuthMode("reset"); }
+sb.auth.onAuthStateChange((ev, session) => {
+  setTimeout(() => {
+    if (ev === "PASSWORD_RECOVERY") return showReset();
+    if (recovering) return;
+    if (ev === "TOKEN_REFRESHED" || ev === "USER_UPDATED") return;
+    boot(session);
+  }, 0);
+});
+sb.auth.getSession().then(({ data }) => { if (!recovering && !/type=recovery/.test(location.hash)) boot(data.session); });
+
+})();
