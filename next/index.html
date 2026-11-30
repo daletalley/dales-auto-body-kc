@@ -120,6 +120,7 @@ svg.i{width:1.25em;height:1.25em;flex:none}
 .btns{display:flex;flex-wrap:wrap;gap:12px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:3.5rem;padding:.5rem 1.75rem;border-radius:999px;font:600 var(--t-body)/1.15 var(--font);text-decoration:none;cursor:pointer;border:0;transition:background .15s ease,opacity .15s ease;text-align:center}
 .btn:active{opacity:.7}
+.nw{white-space:nowrap}
 .btn.primary{background:var(--accent);color:var(--on-accent)}
 .btn.primary:hover{background:var(--accent-press)}
 .btn.secondary{background:transparent;color:var(--label);box-shadow:inset 0 0 0 2px var(--ring)}
@@ -209,9 +210,7 @@ section.alt{background:var(--bg-3)}
 .card .phone{font-size:var(--t-body);color:var(--label-2);margin-bottom:.9rem}
 .card .note{margin-bottom:1.5rem}
 .visit .btns{flex-direction:column;align-items:stretch}
-.visit .btn{justify-content:flex-start;padding:.75rem 1.375rem;flex-wrap:wrap;row-gap:2px;min-height:3.75rem}
-.visit .btn .sub{margin-left:auto;font-weight:400;font-size:var(--t-subhead);overflow-wrap:anywhere}
-@media (max-width:26rem){.card{padding:1.5rem 1.25rem}.visit .btn .sub{margin-left:calc(1.25em + 10px);flex-basis:100%}}
+@media (max-width:26rem){.card{padding:1.5rem 1.25rem}}
 .hours{width:100%;border-collapse:collapse;margin-top:.5rem}
 .hours th,.hours td{padding:.8rem 0;border-bottom:1px solid var(--sep);text-align:left;font-weight:400}
 .hours tr:last-child th,.hours tr:last-child td{border-bottom:0}
@@ -280,7 +279,7 @@ footer a:active{opacity:.6}
         <p class="status" data-status><i aria-hidden="true"></i><b>Open weekdays 10 AM – 6 PM</b></p>
         <p class="weekhours">Mon–Fri 10 AM – 6 PM · Sat–Sun by appointment</p>
         <div class="btns" data-hero-btns>
-          <a class="btn primary" href="tel:+19133716654"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg>Call (913) 371-6654</a>
+          <a class="btn primary" href="tel:+19133716654"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg>Call <span class="nw">(913) 371-6654</span></a>
           <a class="btn secondary" data-directions href="https://www.google.com/maps/dir/?api=1&amp;destination=1310+State+Avenue+Kansas+City+KS+66102" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-pin"/></svg>Get Directions</a>
         </div>
         <p class="chips">Collision and frame, paint and polish, upholstery and interiors.</p>
@@ -363,12 +362,12 @@ footer a:active{opacity:.6}
         <div class="card">
           <p class="k">Address</p>
           <p class="addr">1310 State Avenue<br>Kansas City, KS 66102</p>
-          <p class="phone">Phone (913) 371-6654</p>
+          <p class="phone"><span class="nw">(913) 371-6654</span><br>dalesautobody@gmail.com</p>
           <p class="note">Pull into the lot off State Avenue and step into the bay. Call ahead if you're towing.</p>
           <div class="btns" data-visit-btns>
-            <a class="btn primary" href="tel:+19133716654"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg>Call<span class="sub">(913) 371-6654</span></a>
+            <a class="btn primary" href="tel:+19133716654"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg>Call the Shop</a>
             <a class="btn secondary" data-directions href="https://www.google.com/maps/dir/?api=1&amp;destination=1310+State+Avenue+Kansas+City+KS+66102" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-pin"/></svg>Get Directions</a>
-            <a class="btn secondary" href="mailto:dalesautobody@gmail.com"><svg class="i" aria-hidden="true"><use href="#i-mail"/></svg>Email<span class="sub">dalesautobody@gmail.com</span></a>
+            <a class="btn secondary" href="mailto:dalesautobody@gmail.com"><svg class="i" aria-hidden="true"><use href="#i-mail"/></svg>Email the Shop</a>
           </div>
         </div>
         <div class="card">
