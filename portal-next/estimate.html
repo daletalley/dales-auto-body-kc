@@ -25,6 +25,15 @@
     --field-bg: rgba(0,0,0,.2); --field-line: rgba(255,255,255,.28); --line-btn: rgba(255,255,255,.35); --ok-bg: rgba(95,211,154,.14); --ok-line: rgba(95,211,154,.6); --err: #ff8a70;
   }
 }
+/* Increase Contrast: darker secondary text and labels, stronger lines and field borders, accent at 7:1 or better */
+@media (prefers-contrast: more) {
+  :root { --muted: #2f3b47; --label: #2f3b47; --line: rgba(13,28,42,.42); --field-line: #4a525c; --line-btn: rgba(13,28,42,.85);
+    --act: #8A2500; --act-hover: #6F1E00; --link: #8A2500; --focus: #0A3A6B; --eyebrow: #6b4500; --ok-line: rgba(20,108,60,.9); --err: #A0000F; }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root { --muted: #d0d9e4; --label: #efe4d8; --line: rgba(255,255,255,.38); --field-line: rgba(255,255,255,.7); --line-btn: rgba(255,255,255,.75);
+    --act: #8A2500; --act-hover: #A32D00; --link: #f3d27f; --focus: #f3d27f; --eyebrow: #f3d27f; --ok-line: rgba(95,211,154,.95); --err: #ffb59e; }
+}
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html { background: var(--page-2); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
@@ -67,8 +76,12 @@ input:focus { border-color: var(--focus); outline: 2px solid var(--focus); outli
 .btn:disabled { opacity: .6; }
 .ok { background: var(--ok-bg); border-color: var(--ok-line); }
 .ok b { font-size: 1.15rem; }
-.err { color: var(--err); font-size: 1rem; font-weight: 600; }
+.err { color: var(--err); font-size: 1rem; font-weight: 600; display: flex; gap: 8px; align-items: flex-start; }
 .err:empty { display: none; }
+.err svg { flex: none; width: 1.25em; height: 1.25em; margin-top: .1em; }
+input[aria-invalid="true"], input[aria-invalid="true"]:focus { border-color: var(--err); border-width: 2px; }
+.req { font-weight: 400; color: var(--muted); }
+.field { display: grid; gap: 6px; }
 .printonly { display: none; }
 @media print { .printonly { display: block; } }
 .small { font-size: 1rem; color: var(--muted); }
@@ -79,11 +92,11 @@ a { color: var(--link); }
 <body>
 <main class="wrap">
   <div class="brand"><div class="sub">Family owned since 1975</div><div class="name" id="shopName">DALE'S AUTO BODY</div></div>
-  <div id="loading" class="card" role="status">Loading…</div>
+  <div id="loading" class="card" role="status">Loading your estimate…</div>
   <div id="problem" class="card" hidden>
     <b id="problemText"></b>
     <div class="small">Call the shop for a new link.</div>
-    <a class="btn line" href="tel:+19133716654"><span>Call <span class="nw">(913) 371-6654</span></span></a>
+    <a class="btn line" id="problemCall" href="tel:+19133716654"><span>Call <span class="nw" id="problemPhone">(913) 371-6654</span></span></a>
   </div>
   <div id="content" hidden>
     <div style="display:grid;gap:18px">
@@ -102,11 +115,11 @@ a { color: var(--link); }
       <form class="card" id="approveCard" hidden novalidate>
         <h2>Ready to go ahead?</h2>
         <div class="terms">Tapping Approve tells Dale's Auto Body to do this work at this price. If we find hidden damage once we start, we'll call you before doing anything extra. You pay when the work is done.</div>
-        <label for="nm">Your full name</label><input id="nm" autocomplete="name" autocapitalize="words" enterkeyhint="done">
+        <div class="field"><label for="nm">Your full name <span class="req">(required)</span></label><input id="nm" autocomplete="name" autocapitalize="words" enterkeyhint="done" aria-required="true" aria-describedby="nmErr">
+          <div class="err" id="nmErr" role="alert"></div></div>
         <button class="btn primary" id="approve" type="submit"><span>Approve This Estimate</span></button>
         <div class="err" id="err" role="alert"></div>
       </form>
-      <div class="card" id="noPrice" hidden><b>Price coming soon</b><div class="small">We'll send you the price before any work starts. Questions? Call us below.</div></div>
       <div class="card"><h2>Questions?</h2><div id="contact" class="small"></div><div id="contactPhone" class="small printonly"></div><a class="btn line" id="call" href="tel:+19133716654"><span>Call (913) 371-6654</span></a></div>
     </div>
   </div>
@@ -119,7 +132,17 @@ a { color: var(--link); }
   const $ = id => document.getElementById(id);
   const t = new URLSearchParams(location.search).get("t") || "";
   const money = n => "$" + (+n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const fail = msg => { $("loading").hidden = true; $("content").hidden = true; $("problem").hidden = false; $("problemText").textContent = msg; };
+  // the shop's phone: from the server whenever it sends one; the last one this phone saw; the shop's number as a last resort
+  const FALLBACK_PHONE = "(913) 371-6654";
+  const store = { get() { try { return localStorage.getItem("dab.shopPhone") || ""; } catch (e) { return ""; } }, set(v) { try { localStorage.setItem("dab.shopPhone", v); } catch (e) { /* private mode */ } } };
+  const telOf = p => "tel:" + (String(p).replace(/[^\d+]/g, "").replace(/^(\d{10})$/, "+1$1"));
+  const fail = (msg, phone) => {
+    $("loading").hidden = true; $("content").hidden = true; $("problem").hidden = false; $("problemText").textContent = msg;
+    const ph = phone || store.get() || FALLBACK_PHONE; $("problemPhone").textContent = ph; $("problemCall").href = telOf(ph);
+  };
+  const reduceMotion = () => window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const ICON_ERR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 7.5v5.5M12 16.5v.2"/></svg>';
+  const setErr = (el, msg) => { el.innerHTML = ""; if (!msg) return; el.innerHTML = ICON_ERR; const sp = document.createElement("span"); sp.textContent = msg; el.appendChild(sp); };
   const fmtDate = d => new Date(d).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
   let justApproved = false;
   async function load() {
@@ -128,7 +151,7 @@ a { color: var(--link); }
     try { r = await fetch(FN + "?t=" + t, { headers: { apikey: KEY, Authorization: "Bearer " + KEY } }); }
     catch { return fail("Couldn't connect. Check your internet, then refresh this page."); }
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) return fail(d.error || "Something went wrong loading this page.");
+    if (!r.ok) return fail(d.error || "Something went wrong loading this page.", (d.shop && d.shop.phone) || d.phone || "");
     render(d);
   }
   function render(d) {
@@ -141,7 +164,9 @@ a { color: var(--link); }
     $("heading").textContent = heading; document.title = `${heading} | ${shop}`;
     $("car").textContent = j.car || "—";
     $("vinRow").hidden = !j.vin; $("vin").textContent = j.vin || "";
-    $("work").textContent = j.title || "—";
+    // a job saved without a description has the placeholder title "Estimate", which isn't a description of the work
+    const work = j.title && !(j.title.trim() === "Estimate" && !j.description) ? j.title : "";
+    $("work").textContent = work; $("work").parentElement.hidden = !work;
     $("claimRow").hidden = !(j.claim || j.insurer);
     $("claim").innerHTML = ""; if (j.insurer) $("claim").append(j.insurer + (j.claim ? " · " : ""));
     if (j.claim) { const n = document.createElement("span"); n.className = "nw"; n.textContent = "Claim #" + j.claim; $("claim").append(n); }
@@ -154,25 +179,25 @@ a { color: var(--link); }
     if (isEst) {
       $("totalLabel").textContent = "Estimate total"; $("total").textContent = j.amount ? money(j.amount) : "Price coming soon";
       const from = j.created_at ? new Date(j.created_at) : null;
-      $("totalNote").textContent = j.approved_at ? "" : from ? `This price is good until ${fmtDate(from.getTime() + 30 * 864e5)}.` : "This price is good for 30 days from the estimate date.";
+      $("totalNote").textContent = !j.amount ? "We'll send you the price before any work starts." : j.approved_at ? "" : from ? `This price is good until ${fmtDate(from.getTime() + 30 * 864e5)}.` : "This price is good for 30 days from the estimate date.";
     } else if (j.status === "paid") { $("totalLabel").textContent = "Total"; $("total").textContent = money(j.amount); $("totalNote").textContent = j.paid_on ? `Paid in full on ${fmtDate(j.paid_on + "T12:00:00")}. Thank you!` : "Paid in full. Thank you!"; }
     else if (j.status === "invoiced") { $("totalLabel").textContent = "Balance due"; $("total").textContent = money(j.balance); $("totalNote").textContent = j.paid ? `${money(j.paid)} paid so far, of ${money(j.amount)} total.` : `Total ${money(j.amount)}.`; }
     else { $("totalLabel").textContent = "Repair total"; $("total").textContent = j.amount ? money(j.amount) : "To be confirmed"; $("totalNote").textContent = j.paid ? `${money(j.paid)} paid so far. We'll let you know when it's ready.` : "We'll let you know when it's ready."; }
     const ph = d.photos || [];
     $("photoCard").hidden = !ph.length; $("photos").innerHTML = "";
     ph.forEach((u, i) => { const a = document.createElement("a"); a.href = u; a.target = "_blank"; a.rel = "noopener"; const im = document.createElement("img"); im.src = u; im.alt = `Photo ${i + 1} of ${ph.length}`; im.loading = "lazy"; a.appendChild(im); $("photos").appendChild(a); });
-    $("approveCard").hidden = true; $("noPrice").hidden = true; $("approved").hidden = true;
+    $("approveCard").hidden = true; $("approved").hidden = true;
     if (isEst && j.approved_at) {
       $("approved").hidden = false;
       $("approved").innerHTML = "<b></b><div></div>";
       $("approved").querySelector("b").textContent = `You approved this ${j.amount ? money(j.amount) + " " : ""}repair on ${fmtDate(j.approved_at)}.${j.approved_name ? " Signed: " + j.approved_name + "." : ""}`;
       $("approved").querySelector("div").textContent = "What happens next: Dale will call you to set a day to bring the car in. Nothing to pay until the work is done.";
-      if (justApproved) { justApproved = false; $("approved").scrollIntoView({ block: "center", behavior: "smooth" }); $("approved").focus({ preventScroll: true }); }
+      if (justApproved) { justApproved = false; $("approved").scrollIntoView({ block: "center", behavior: reduceMotion() ? "auto" : "smooth" }); $("approved").focus({ preventScroll: true }); }
     } else if (isEst && j.amount) { $("approveCard").hidden = false; setLabel($("approve"), `Approve ${money(j.amount)} Repair`); }
-    else if (isEst) $("noPrice").hidden = false;
-    const phone = s.phone || "(913) 371-6654";
+    if (s.phone) store.set(s.phone);
+    const phone = s.phone || store.get() || FALLBACK_PHONE;
     $("contact").textContent = [s.address, "Monday–Friday 10am–6pm"].filter(Boolean).join(" · "); $("contactPhone").textContent = "Phone: " + phone;
-    $("call").href = "tel:" + phone.replace(/[^\d+]/g, ""); setLabel($("call"), "Call " + phone);
+    $("call").href = telOf(phone); setLabel($("call"), "Call " + phone);
     $("loading").hidden = true; $("problem").hidden = true; $("content").hidden = false;
     keepTokens($("content"));
   }
@@ -188,17 +213,21 @@ a { color: var(--link); }
       if (last < tx.length) f.append(tx.slice(last)); n.replaceWith(f); });
   }
   $("printRc").addEventListener("click", () => window.print());
+  // the name error sits right under the name field, with an icon and a red border, and clears as soon as it's fixed
+  function nameErr(msg) { setErr($("nmErr"), msg); if (msg) $("nm").setAttribute("aria-invalid", "true"); else $("nm").removeAttribute("aria-invalid"); }
+  $("nm").addEventListener("input", () => { if ($("nm").getAttribute("aria-invalid") === "true" && $("nm").value.trim().length >= 2) nameErr(""); });
   $("approveCard").addEventListener("submit", async e => {
     e.preventDefault();
     const name = $("nm").value.trim();
-    if (name.length < 2) { $("err").textContent = "Type your full name first."; $("nm").focus(); return; }
-    const b = $("approve"), label = b.textContent; b.disabled = true; setLabel(b, "Saving…"); $("err").textContent = "";
+    if (name.length < 2) { nameErr("Type your full name to approve the estimate."); $("nm").focus(); return; }
+    nameErr("");
+    const b = $("approve"), label = b.textContent; b.disabled = true; setLabel(b, "Saving…"); setErr($("err"), "");
     try {
       const r = await fetch(FN, { method: "POST", headers: { "Content-Type": "application/json", apikey: KEY, Authorization: "Bearer " + KEY }, body: JSON.stringify({ t, action: "approve", name }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || "Couldn't save that. Try again.");
       justApproved = true; await load();
-    } catch (ex) { $("err").textContent = /fetch|network/i.test(ex.message) ? "No internet connection. Try again." : ex.message; }
+    } catch (ex) { setErr($("err"), /fetch|network/i.test(ex.message) ? "No internet connection. Try again." : ex.message); }
     finally { b.disabled = false; if (b.textContent === "Saving…") { setLabel(b, label); keepTokens(b); } }
   });
   load();

@@ -129,7 +129,9 @@ document.addEventListener("focusout", e => {
 // It never covers a control: inside a sheet it takes its own row above the sheet's buttons; on a screen the page's
 // bottom padding grows by its height, so the last control can always be scrolled clear of it.
 let toastAt = 0, toastHash = "", toastY = 0, toastSheetY = 0;
+let toastHold = null; // while set, toasts are collected and shown later (after a follow-up sheet closes)
 function toast(text, action, opts = {}) {
+  if (toastHold) { toastHold.push([text, action, opts]); return; }
   const el = $("toast"), m = $("modal");
   el.innerHTML = (opts.ok ? `<span class="ok">${icon("check")}</span>` : "") + `<span class="tx">${esc(text)}</span>` + (action ? `<button class="linkbtn" type="button" id="toastAct">${esc(action.label)}</button>` : "") + `<button class="iconbtn" type="button" id="toastX" aria-label="Dismiss">${icon("close")}</button>`;
   el.hidden = false; placeToast(); toastAt = Date.now();
@@ -183,7 +185,7 @@ function trapFocus(box, e) {
   else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
 }
 // Sheets: Cancel on the leading edge, the one primary action (filled) on the trailing edge.
-// A view-only sheet gets a single Done on the trailing edge. Swipe down on the top bar or press Esc to close.
+// A view-only sheet gets a single Close on the trailing edge (Done only ever appears paired with Cancel). Swipe down on the top bar or press Esc to close.
 function openModal(html, opts = {}) {
   const keepToast = toastFresh(); if (keepToast) document.body.appendChild($("toast")); else if (!$("toast").hidden) hideToast();
   if ($("overlay").hidden) modalOpener = document.activeElement;
@@ -203,7 +205,8 @@ function openModal(html, opts = {}) {
     if (subs.length === 1 && !foot.hasAttribute("data-keep")) { const s = subs[0]; s.className = "btn primary"; trail.appendChild(s); }
     if (foot.children.length) m.appendChild(foot); else foot.remove();
   }
-  if (!cancel && !trail.children.length) trail.innerHTML = `<button class="btn plain" type="button" data-act="close" style="font-weight:700">Done</button>`;
+  // nothing to commit: a plain "Close" (Done is only ever paired with Cancel), or a leading Cancel when the caller asks
+  if (!cancel && !trail.children.length) { if (opts.cancelOnly) lead.innerHTML = `<button class="btn plain" type="button" data-act="close">Cancel</button>`; else trail.innerHTML = `<button class="btn plain" type="button" data-act="close">Close</button>`; }
   { const mb = body; if (!mb.querySelector(FOCUSABLE)) { mb.tabIndex = 0; mb.setAttribute("role", "region"); mb.setAttribute("aria-label", $("mTitle").textContent || "Details"); } }
   $("overlay").hidden = false; if (keepToast) placeToast(); document.body.style.overflow = "hidden"; modalDirty = false; modalOnClose = opts.onClose || null; modalOnDiscard = opts.onDiscard || null; modalGate = null;
   body.scrollTop = 0;
@@ -253,7 +256,7 @@ function alertBox({ title, body = "", buttons }) {
     confirmButtons = stack ? [...others, ...(cancelB ? [cancelB] : [])] : [...(cancelB ? [cancelB] : []), ...others];
     const hasDanger = buttons.some(b => b.role === "destructive");
     $("confirmBox").innerHTML = `<div class="abody"><h2 id="cTitle">${esc(title)}</h2>${body ? `<div class="atext" id="cText">${body}</div>` : ""}</div>
-      <div class="abtns ${stack ? "stack" : ""}" style="--n:${confirmButtons.length}">${confirmButtons.map((b, i) => `<button type="button" data-cf="${i}" class="${b.role === "destructive" ? "destructive" : ""} ${b.role === "default" && !hasDanger ? "default" : ""}">${esc(b.label)}</button>`).join("")}</div>`;
+      <div class="abtns ${stack ? "stack" : ""}" style="--n:${confirmButtons.length}">${confirmButtons.map((b, i) => `<button type="button" data-cf="${i}" class="${b.role === "destructive" ? "destructive" : ""} ${(b.role === "default" && !hasDanger) || (b.role === "cancel" && hasDanger) ? "default" : ""}">${esc(b.label)}</button>`).join("")}</div>`;
     $("confirmBox").setAttribute("aria-labelledby", "cTitle");
     if (body) $("confirmBox").setAttribute("aria-describedby", "cText"); else $("confirmBox").removeAttribute("aria-describedby");
     $("confirmBox").tabIndex = -1;
@@ -342,6 +345,8 @@ function vehicleText(j) {
   if (j.kind === "property") return j.property?.address || "Building job";
   const v = j.vehicle || {}; return [v.year, v.make, v.model].filter(Boolean).join(" ") || (j.kind === "equipment" ? "Equipment" : "Vehicle");
 }
+// the work description; older jobs saved with Work left blank got the placeholder title "Estimate", which isn't work
+const workText = j => { const t = String(j.title || "").trim(); return t && !(t === "Estimate" && !String(j.description || "").trim()) ? t : ""; };
 const jobName = j => `${cust(j.customer_id)?.name || "No customer"} · ${vehicleText(j)}`;
 function stageChip(j) {
   if (j.status === "paid") return `<span class="chip paid">${icon("check")}Paid</span>`;
@@ -773,7 +778,7 @@ function searchResults(q) {
   q = q.trim().toLowerCase();
   if (q.length < 2) {
     const recent = S.jobs.filter(j => j.status !== "paid").slice(0, 6);
-    return { title: recent.length ? "Open Jobs" : "", hits: recent.map(j => ({ kind: "Job", label: jobName(j), sub: [STAGE_LABEL[j.status], j.title].filter(Boolean).join(" · "), href: "job/" + j.id })) };
+    return { title: recent.length ? "Open Jobs" : "", hits: recent.map(j => ({ kind: "Job", label: jobName(j), sub: [STAGE_LABEL[j.status], workText(j)].filter(Boolean).join(" · "), href: "job/" + j.id })) };
   }
   const digits = q.replace(/\D/g, ""); const hits = [];
   S.customers.forEach(c => {
@@ -782,7 +787,7 @@ function searchResults(q) {
   });
   S.jobs.forEach(j => {
     const v = j.vehicle || {}; const hay = [v.vin, v.plate, v.make, v.model, v.year, j.title, j.property?.address, j.insurance?.claim, j.insurance?.insurer].filter(Boolean).join(" ").toLowerCase();
-    if (hay.includes(q)) hits.push({ kind: "Job", label: jobName(j), sub: [STAGE_LABEL[j.status], j.title, v.vin, v.plate].filter(Boolean).join(" · "), href: "job/" + j.id });
+    if (hay.includes(q)) hits.push({ kind: "Job", label: jobName(j), sub: [STAGE_LABEL[j.status], workText(j), v.vin, v.plate].filter(Boolean).join(" · "), href: "job/" + j.id });
   });
   S.liens.forEach(l => { if (lienLabel(l).toLowerCase().includes(q)) hits.push({ kind: "Lien Case", label: lienLabel(l), sub: l.status === "open" ? "Open" : "Closed", href: "lien/" + l.id }); });
   return { title: "Results", hits: hits.slice(0, 12) };
@@ -900,7 +905,7 @@ function renderHome() {
 
 // ================= JOBS =================
 const JOB_GROUPS = [
-  { key: "estimate", title: "Estimates", hint: "Waiting on a yes.", f: j => j.status === "estimate" },
+  { key: "estimate", title: "Estimates", hint: "Waiting for approval.", f: j => j.status === "estimate" },
   { key: "in_progress", title: "In Shop", hint: "Being worked on now.", f: j => j.status === "in_progress" },
   { key: "done", title: "Work Done", hint: "Ready to invoice.", f: j => j.status === "done" },
   { key: "invoiced", title: "Invoiced", hint: "Waiting on payment.", f: j => j.status === "invoiced" }
@@ -913,7 +918,7 @@ const CARD_ACTION = {
 };
 function jobCard(j, byCar) {
   const c = cust(j.customer_id); const ph = jobPhotos(j)[0]; const a = CARD_ACTION[j.status];
-  const work = j.title && j.title !== "Estimate" ? j.title : "";
+  const work = workText(j);
   const amt = +j.amount ? `<span class="num">${j.status === "invoiced" ? money(balance(j)) + " owed" : money(j.amount)}</span>` : "";
   return `<div class="jrow" data-href="job/${j.id}">
     <div class="jthumb">${ph ? `<img data-photo="${ph.id}" alt="">` : icon("car")}</div>
@@ -963,7 +968,7 @@ function nextJobAction(j) {
 }
 function trackHtml(j) {
   const idx = STAGES.findIndex(s => s.k === j.status);
-  return `<ol class="track" aria-label="Job progress">${STAGES.map((s, i) => `<li class="${i < idx || j.status === "paid" ? "done" : i === idx ? "now" : ""}" ${i === idx ? 'aria-current="step"' : ""}><span class="dot" aria-hidden="true">${i < idx || j.status === "paid" ? "✓" : i + 1}</span><span class="tl">${s.k === "done" ? `<span class="lg">${s.label}</span><span class="sh">Done</span>` : s.k === "in_progress" ? `<span class="lg">${s.label}</span><span class="sh">Shop</span>` : s.label}</span>${i < idx || j.status === "paid" ? '<span class="sr">(done)</span>' : ""}</li>`).join("")}</ol>`;
+  return `<div class="trackwrap"><ol class="track" aria-label="Job progress">${STAGES.map((s, i) => `<li class="${i < idx || j.status === "paid" ? "done" : i === idx ? "now" : ""}" ${i === idx ? 'aria-current="step"' : ""}><span class="dot" aria-hidden="true">${i < idx || j.status === "paid" ? "✓" : i + 1}</span><span class="tl">${s.label}</span>${i < idx || j.status === "paid" ? '<span class="sr">(done)</span>' : ""}</li>`).join("")}</ol></div>`;
 }
 const telHref = p => "tel:" + String(p || "").replace(/[^\d+]/g, "");
 function renderJob(id) {
@@ -972,7 +977,7 @@ function renderJob(id) {
   if (j._pending) {
     const c0 = cust(j.customer_id);
     $("main").innerHTML = `
-      <div class="head"><p class="eyebrow">${esc(c0?.name || "No customer")}</p><h1 class="title1">${esc(vehicleText(j))}</h1><div class="small">${esc(j.title || "")}</div></div>
+      <div class="head"><p class="eyebrow">${esc(c0?.name || "No customer")}</p><h1 class="title1">${esc(vehicleText(j))}</h1><div class="small">${esc(workText(j))}</div></div>
       <div class="notice ${j._error ? "bad" : ""}"><div class="ni">${icon(j._error ? "exclam" : "clock")}<span>${j._error ? `This job couldn't upload: ${esc(j._error)}` : `Saved on this device. ${navigator.onLine ? "Uploading now." : "It uploads when you're back online."} You can change it after it uploads.`}</span></div>${j._error ? `<div><button class="btn sm" type="button" data-act="retry-queue">Try Again</button></div>` : ""}</div>
       ${photoBox(j, true)}`;
     fillPhotos($("main")); return;
@@ -983,12 +988,13 @@ function renderJob(id) {
   const v = j.vehicle || {}, p = j.property || {};
   const isEst = j.status === "estimate"; const kind = docKind(j);
   const billed = ["invoiced", "paid"].includes(j.status);
-  const amtLabel = j.status === "paid" ? "Paid in full" : writtenOff(j) ? "Written off" : billed ? "Still owed" : isEst ? "Estimate" : "Price";
+  const amtLabel = !+j.amount ? "" : j.status === "paid" ? "Paid in full" : writtenOff(j) ? "Written off" : billed ? "Still owed" : isEst ? "Estimate" : "Price";
   const amtVal = !+j.amount ? "No price yet" : j.status === "paid" ? money(j.amount) : billed ? money(balance(j)) : money(j.amount);
+  const work = workText(j);
   const sendRow = isEst ? { label: "Send Estimate…" } : j.status === "invoiced" ? { label: "Send Invoice…" } : null;
   $("main").innerHTML = `
-    <div class="head"><p class="eyebrow">${c ? `<a href="#customer/${c.id}">${esc(c.name)}</a>` : "No customer"}</p><h1 class="title1">${esc(vehicleText(j))}</h1>${j.title ? `<div class="small">${esc(j.title)}</div>` : ""}
-      <div class="amountline" style="margin-top:8px"><span class="n">${amtVal}</span><span class="l">${amtLabel}</span></div></div>
+    <div class="head"><p class="eyebrow">${c ? `<a href="#customer/${c.id}">${esc(c.name)}</a>` : "No customer"}</p><h1 class="title1">${esc(vehicleText(j))}</h1>${work ? `<div class="small">${esc(work)}</div>` : `<div class="small placeholder"><span>Work not described yet</span><button class="linkbtn" type="button" data-act="edit-job" data-focus="ejTitle" data-id="${j.id}">Add Work</button></div>`}
+      <div class="amountline ${+j.amount ? "" : "none"}" style="margin-top:8px"><span class="n">${amtVal}</span>${amtLabel ? `<span class="l">${amtLabel}</span>` : `<button class="linkbtn" type="button" data-act="edit-job" data-focus="ejAmt" data-id="${j.id}">Add Price</button>`}</div></div>
     ${trackHtml(j)}
     ${j.approved_at && isEst ? `<div class="notice good"><div class="ni">${icon("checkcircle")}<span>${esc(j.approved_name || "The customer")} approved the estimate on ${esc(K.fmt(new Date(j.approved_at)))}.</span></div></div>` : ""}
     ${nx ? `<div class="nextcard ${j.status === "invoiced" && (a ?? 0) >= 30 ? "urgent" : ""}"><p class="eyebrow">Next Step</p><div class="title3">${esc(nx.title)}</div><div class="hint">${esc(nx.help)}</div>
@@ -997,7 +1003,7 @@ function renderJob(id) {
       ${idx > 0 ? `<div><button class="linkbtn" type="button" data-act="stage-back" data-id="${j.id}">${icon("undo")}Move Back to ${STAGE_LABEL[STAGES[idx - 1].k]}</button></div>` : ""}</div>`
     : `<div class="nextcard good"><p class="eyebrow">${icon("checkcircle")}All Done</p><div class="title3">Paid in full${j.paid_on ? " on " + esc(K.fmt(K.D(j.paid_on))) : ""}</div><div class="hint">Nothing left to do on this job.${anyLien ? " Its lien case is closed. Print the release from the lien case and give it to them." : ""} Marked paid by mistake? Void the payment below.</div></div>`}
     <div class="list" aria-label="Job actions">
-      <button class="row" type="button" data-act="invoice" data-id="${j.id}"><span class="lead">${icon("doc", "icon tint")}<span class="t">View ${kind}</span></span>${chev()}</button>
+      ${isDraftDoc(j) && !+j.amount ? "" : `<button class="row" type="button" data-act="invoice" data-id="${j.id}"><span class="lead">${icon("doc", "icon tint")}<span class="t">${isDraftDoc(j) ? "Preview Invoice" : "View " + kind}</span></span>${chev()}</button>`}
       ${sendRow ? `<button class="row" type="button" data-act="cust-link" data-id="${j.id}" data-busy="Opening…"><span class="lead">${icon("share", "icon tint")}<span class="t">${sendRow.label}</span></span>${chev()}</button>` : ""}
       ${owes(j) ? `<button class="row" type="button" data-act="remind" data-id="${j.id}"><span class="lead">${icon("message", "icon tint")}<span style="min-width:0"><span class="t">Send Reminder…</span><span class="s" style="display:block">${j.last_reminded_on ? "Last sent " + esc(K.fmt(K.D(j.last_reminded_on))) : "No reminder sent yet"}</span></span></span>${chev()}</button>` : ""}
       ${c?.phone ? `<a class="row" href="${esc(telHref(c.phone))}"><span class="lead">${icon("phone", "icon tint")}<span style="min-width:0"><span class="t">Call ${esc(c.name.split(" ")[0])}</span><span class="s selectable" style="display:block">${esc(c.phone)}</span></span></span>${chev()}</a>` : ""}
@@ -1019,7 +1025,7 @@ function renderJob(id) {
           <dt>Customer</dt><dd>${c ? `<a href="#customer/${c.id}">${esc(c.name)}</a>` : "None"}</dd>
           ${j.kind === "property" ? `<dt>Address</dt><dd>${esc(p.address || "—")}</dd><dt>County</dt><dd>${esc(p.county || "—")}</dd>`
           : `<dt>${j.kind === "equipment" ? "Equipment" : "Car"}</dt><dd>${esc([v.year, v.make, v.model].filter(Boolean).join(" ") || "—")}</dd><dt>${j.kind === "equipment" ? "Serial" : "VIN"}</dt><dd class="mono">${esc(v.vin || "—")}</dd><dt>Plate</dt><dd>${esc(v.plate || "—")}</dd>`}
-          <dt>Work</dt><dd>${esc(j.title || "—")}${j.description ? `<div class="small">${esc(j.description)}</div>` : ""}</dd>
+          <dt>Work</dt><dd>${work ? esc(work) : `<span style="color:var(--label-2)">Not described yet</span>`}${j.description ? `<div class="small">${esc(j.description)}</div>` : ""}</dd>
           ${j.insurance && (j.insurance.insurer || j.insurance.claim) ? `<dt>Insurance</dt><dd>${esc([j.insurance.insurer, j.insurance.claim && "Claim #" + j.insurance.claim].filter(Boolean).join(" · "))}${j.insurance.adjuster ? `<div class="small">Adjuster: ${esc([j.insurance.adjuster, j.insurance.adjuster_phone].filter(Boolean).join(" · "))}</div>` : ""}${+j.insurance.deductible ? `<div class="small">Deductible: ${money(j.insurance.deductible)}</div>` : ""}</dd>` : ""}
           ${j.completed_on ? `<dt>Work done</dt><dd>${esc(K.fmt(K.D(j.completed_on)))}</dd>` : ""}${j.invoiced_on ? `<dt>Invoiced</dt><dd>${esc(K.fmt(K.D(j.invoiced_on)))}</dd>` : ""}
         </dl><div><button class="btn" type="button" data-act="edit-job" data-id="${j.id}">${icon("pencil")}Edit Details…</button></div></div></section>
@@ -1149,7 +1155,7 @@ async function saveNewJob(btn) {
   await busy(btn, async () => {
     const jobId = uuid(); let customer = null; let customerId = AJ.customerId;
     if (!customerId) { customerId = uuid(); customer = { id: customerId, account_id: S.account.id, name: nm, phone: fmtPhone(phone), email, address: val("ajAddr"), notes: "" }; }
-    const job = { id: jobId, account_id: S.account.id, customer_id: customerId, kind: "vehicle", title: val("ajWork") || "Estimate", description: val("ajNotes"),
+    const job = { id: jobId, account_id: S.account.id, customer_id: customerId, kind: "vehicle", title: val("ajWork"), description: val("ajNotes"),
       vehicle: { year: car.year, make: car.make, model: car.model, vin: vin.value || "", plate: val("ajPlate") }, property: {}, amount: amt, status: AJ.start,
       insurance: (val("ajIns") || val("ajClaim")) ? { insurer: val("ajIns"), claim: val("ajClaim") } : {} };
     try { await enqueue({ type: "job", customer, job, photos: AJ.photos }); }
@@ -1201,7 +1207,7 @@ function photoBox(j, pending) {
 }
 
 // ---- edit job ----
-function editJob(j) {
+function editJob(j, focusId) {
   const v = j.vehicle || {}, p = j.property || {};
   const O = '<span class="opt">(optional)</span>';
   openModal(`<form id="ejForm" novalidate><div style="display:grid;gap:18px"><h2>Edit Job</h2>
@@ -1216,7 +1222,7 @@ function editJob(j) {
         <div class="field"><label for="ejCounty">County ${O}</label><input id="ejCounty" value="${esc(p.county || "")}"></div>
         <div class="field check"><input type="checkbox" id="ejRes" ${p.residential ? "checked" : ""}><label for="ejRes">Someone's home (residential)</label></div>`}
       <div class="grouplabel">Work</div>
-      <div class="field wide"><label class="req" for="ejTitle">Short description</label><input id="ejTitle" value="${esc(j.title || "")}"></div>
+      <div class="field wide"><label for="ejTitle">Work needed ${O}</label><input id="ejTitle" placeholder="Like rear bumper and paint" value="${esc(workText(j))}"></div>
       <div class="field wide"><label for="ejDesc">Notes ${O}</label><textarea id="ejDesc" rows="2">${esc(j.description || "")}</textarea></div>
       <div class="field"><label for="ejAmt">Price ${["invoiced", "paid"].includes(j.status) ? "" : O}</label>${moneyInput("ejAmt", j.amount ?? "")}${+j.amount_paid ? `<div class="hint">${money(j.amount_paid)} has been paid, so the price can't go below that.</div>` : ""}</div>
       ${["done", "invoiced", "paid"].includes(j.status) ? `<div class="field"><label class="req" for="ejDone">Work done on</label><input id="ejDone" type="date" max="${todayISO()}" value="${esc(j.completed_on || "")}"></div>` : ""}
@@ -1229,11 +1235,11 @@ function editJob(j) {
       <div class="field"><label for="ejDed">Deductible ${O}</label>${moneyInput("ejDed", j.insurance?.deductible ?? "")}</div>
     </div>
     <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
-  gateSave(() => !!val("ejTitle") && (!$("ejAddr") || !!val("ejAddr")));
+  gateSave(() => !$("ejAddr") || !!val("ejAddr"));
+  if (focusId) setTimeout(() => { const el = $(focusId); if (!el || $("overlay").hidden) return; if (coarse) el.scrollIntoView({ block: "center" }); else el.focus(); }, 60);
   if ($("ejVin")) $("ejVin").addEventListener("input", () => { const r = vinCheck(val("ejVin")); fieldErr("ejVin", r.ok ? "" : r.msg); fieldWarn("ejVin", r.ok ? r.warn || "" : ""); });
   $("ejForm").addEventListener("submit", async e => {
     e.preventDefault(); let ok = true;
-    if (!val("ejTitle")) { fieldErr("ejTitle", "Describe the work, like rear bumper and paint."); ok = false; } else fieldErr("ejTitle", "");
     const amt = parseMoney(val("ejAmt"));
     if (Number.isNaN(amt)) { fieldErr("ejAmt", "Enter a dollar amount like 1250 or 1250.50."); ok = false; }
     else if (["invoiced", "paid"].includes(j.status) && !(amt > 0)) { fieldErr("ejAmt", "An invoiced job needs a price. To take the invoice back, tap Move Back on the job screen."); ok = false; }
@@ -1318,7 +1324,7 @@ function stageInvoice(j) {
       <div class="choices">
         <button type="submit" class="choice" data-how="done" data-busy="Saving…"><b>They Already Have It</b><span>Mark it as invoiced only</span></button>
         <button type="submit" class="choice" data-how="print" data-busy="Saving…"><b>Print Invoice</b><span>Opens the invoice to print or hand over</span></button>
-        ${c.phone && coarse && navigator.onLine ? `<button type="submit" class="choice" data-how="text" data-busy="Saving…"><b>Text Invoice</b><span>Opens a text to ${esc(c.phone)} with a link to the invoice</span></button>` : ""}
+        ${c.phone && coarse && navigator.onLine ? `<button type="submit" class="choice" data-how="text" data-busy="Saving…"><b>Text Invoice…</b><span>Next you check the message with the invoice link, then tap Text to send it to ${esc(c.phone)}</span></button>` : ""}
         ${c.email && navigator.onLine ? `<button type="submit" class="choice" data-how="email" data-busy="Sending…"><b>Email Invoice</b><span>To ${esc(c.email)}</span></button>` : ""}
       </div></div>
     <div class="hint">The job moves to Invoiced and shows in Money Owed until it's paid.</div>
@@ -1337,11 +1343,15 @@ function stageInvoice(j) {
     $("modal").querySelectorAll(".choice").forEach(b => { if (b !== e.submitter) b.disabled = true; });
     await busy(e.submitter, async () => {
       const row = { status: "invoiced", amount: amt, invoiced_on: val("siDate"), completed_on: j.completed_on || val("siDate") };
-      if (!(await setStage(j, row, "Invoice created. It's in Money Owed until it's paid.", { status: "done", invoiced_on: null, amount: j.amount ?? null }, "Undo Invoice"))) { if (pw) pw.close(); $("modal").querySelectorAll(".choice").forEach(b => b.disabled = false); return; }
+      // Text Invoice opens the Send Invoice sheet next; its "Invoice created / Undo" bar waits until that sheet closes
+      if (how === "text") toastHold = [];
+      const saved = await setStage(j, row, "Invoice created. It's in Money Owed until it's paid.", { status: "done", invoiced_on: null, amount: j.amount ?? null }, "Undo Invoice");
+      const held = toastHold || []; toastHold = null; const flush = () => held.forEach(a => toast(...a));
+      if (!saved) { flush(); if (pw) pw.close(); $("modal").querySelectorAll(".choice").forEach(b => b.disabled = false); return; }
       await closeModal(true);
       const nj = jobById(j.id) || { ...j, ...row };
       if (how === "print") printHtml("Invoice - " + (c.name || ""), invoiceHtml(nj), INV_CSS, pw);
-      if (how === "text") customerLink(nj);
+      if (how === "text") { if (!(await customerLink(nj, { onClose: flush }))) flush(); }
       if (how === "email") emailOrMailto(c.email, `Your invoice from ${S.account.name}: ${vehicleText(nj)}`, invoiceText(nj));
     });
   });
@@ -1372,7 +1382,7 @@ function payPick() {
   if (!list.length) { toast("Every job is paid. Add a job first, then add its payment."); return; }
   openModal(`<h2>Add Payment</h2><div class="field"><label for="ppSearch">Which job is the payment for?</label><div class="clearable"><input id="ppSearch" type="search" placeholder="Name, car or phone" autocomplete="off" data-nodirty><button class="clearx" type="button" id="ppClear" aria-label="Clear search text" hidden>${icon("xcircle")}</button></div></div>
     <div class="pickl" id="ppList">${list.map(j => `<button type="button" data-paypick="${j.id}" data-hay="${esc(jobName(j).toLowerCase() + " " + (cust(j.customer_id)?.phone || "").replace(/\D/g, ""))}"><span style="color:var(--label)">${esc(jobName(j))}</span><span class="num">${!(+j.amount > 0) ? "No price yet" : money(balance(j)) + (j.status === "invoiced" ? " owed" : " left")}</span>${chev()}</button>`).join("")}</div>
-    <div class="empty" id="ppNone" hidden>No jobs match. Try part of the name or the last 4 digits of the phone number.</div>`);
+    <div class="empty" id="ppNone" hidden>No jobs match. Try part of the name or the last 4 digits of the phone number.</div>`, { cancelOnly: true });
   const filt = () => { const q = val("ppSearch").toLowerCase(); const d = q.replace(/\D/g, ""); let n = 0; $("ppClear").hidden = !q;
     $("ppList").querySelectorAll("button").forEach(b => { const show = !q || b.dataset.hay.includes(q) || (d.length >= 3 && b.dataset.hay.includes(d)); b.hidden = !show; n += show; }); $("ppNone").hidden = n > 0; };
   $("ppSearch").addEventListener("input", filt);
@@ -1461,19 +1471,35 @@ async function emailOrMailto(to, subject, text) {
 
 // ---- estimate / invoice / receipt ----
 const docKind = j => j.status === "estimate" ? "Estimate" : j.status === "paid" ? "Receipt" : "Invoice";
+// an "invoice" for work that hasn't been invoiced yet is only a preview: marked DRAFT, never dated or numbered
+const isDraftDoc = j => ["in_progress", "done"].includes(j.status);
+// the date printed on a document comes from the job, so a reprint or the emailed copy always shows the same day:
+// estimates from when the job was made, invoices from the invoice date, receipts from the day it was paid in full
+const localDay = x => { const d = new Date(x); if (Number.isNaN(+d)) return null; return K.D(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`); };
+function docDate(j) {
+  const day = x => !x ? null : /^\d{4}-\d{2}-\d{2}$/.test(String(x)) ? K.D(String(x)) : localDay(x);
+  let d = null;
+  if (j.status === "estimate") d = day(j.created_at);
+  else if (j.status === "paid") d = day(j.paid_on) || day(jobPays(j).filter(p => !p.voided && p.paid_on).map(p => p.paid_on).sort().at(-1));
+  else if (j.status === "invoiced") d = day(j.invoiced_on);
+  return d || K.TODAY;
+}
+// the document number stays the job's ID slice: there is no stored sequence, and a number derived from dates or order
+// could change after an undo or a same-day edit, which would no longer match copies already handed out
+const docNo = j => isDraftDoc(j) ? "" : String(j.id).slice(0, 8).toUpperCase();
 function invoiceText(j) {
   const c = cust(j.customer_id) || {}; const v = j.vehicle || {}; const ins = j.insurance || {}; const a = S.account;
   const isEst = j.status === "estimate"; const pays = jobPays(j).filter(p => !p.voided);
   const L = [];
-  L.push(a.name.toUpperCase(), a.address, a.phone, "", `${docKind(j).toUpperCase()}  ·  ${K.longFmt(K.TODAY)}`, "");
+  L.push(a.name.toUpperCase(), a.address, a.phone, "", isDraftDoc(j) ? "DRAFT INVOICE  ·  not sent yet" : `${docKind(j).toUpperCase()}  ·  ${K.longFmt(docDate(j))}${docNo(j) ? "  ·  No. " + docNo(j) : ""}`, "");
   L.push("Customer:  " + (c.name || "—")); if (c.address) L.push("           " + c.address); if (c.phone) L.push("           " + c.phone);
   L.push("", "Vehicle:   " + (vehicleText(j) || "—")); if (v.vin) L.push("VIN:       " + v.vin); if (v.plate) L.push("Plate:     " + v.plate);
   if (ins.insurer || ins.claim) L.push("", "Insurance: " + [ins.insurer, ins.claim && "Claim #" + ins.claim].filter(Boolean).join(" · "));
-  L.push("", "Work:      " + (j.title || "—")); if (j.description) L.push(j.description);
+  L.push("", "Work:      " + (workText(j) || "—")); if (j.description) L.push(j.description);
   L.push("", "—".repeat(36));
   L.push(`${isEst ? "Estimate total" : "Total"}:  ${+j.amount ? money(j.amount) : "to be determined"}`);
   if (pays.length) pays.forEach(p => L.push(`Paid ${K.fmt(K.D(p.paid_on))} (${METHODS[p.method]}):  ${money(p.amount)}`));
-  if (!isEst && +j.amount) L.push(`BALANCE DUE:  ${money(balance(j))}`);
+  if (!isEst && +j.amount) L.push(`${isDraftDoc(j) ? "Balance" : "BALANCE DUE"}:  ${money(balance(j))}`);
   L.push("—".repeat(36), "", isEst ? "This estimate is good for 30 days. If hidden damage is found during the repair, the price may change, and the shop will call you first." : (balance(j) > 0 ? `Please pay at the shop or call ${a.phone}.` : "Paid in full. Thank you."), "", "Thank you for choosing " + a.name + ".");
   return L.join("\n");
 }
@@ -1483,18 +1509,18 @@ function invoiceHtml(j) {
   const lines = (...xs) => xs.filter(Boolean).map(esc).join("<br>");
   return `<div class="inv">
     <div class="ihead"><div><div class="ibrand">${esc(a.name.toUpperCase())}</div><div>${lines(a.address, a.phone)}</div></div>
-      <div class="imeta"><div class="ikind">${docKind(j).toUpperCase()}</div><div>${esc(K.longFmt(K.TODAY))}</div><div style="color:#545D69">No. ${esc(String(j.id).slice(0, 8).toUpperCase())}</div></div></div>
+      <div class="imeta">${isDraftDoc(j) ? `<div class="ikind">DRAFT INVOICE</div><div style="color:#545D69">Not sent yet</div>` : `<div class="ikind">${docKind(j).toUpperCase()}</div><div>${esc(K.longFmt(docDate(j)))}</div>${docNo(j) ? `<div style="color:#545D69">No. ${esc(docNo(j))}</div>` : ""}`}</div></div>
     <div class="icols">
       <div><div class="ilbl">${isEst ? "Prepared for" : "Customer"}</div>${lines(c.name || "—", c.address, c.phone, c.email)}</div>
       <div><div class="ilbl">Vehicle</div>${lines(vehicleText(j), v.vin && "VIN " + v.vin, v.plate && "Plate " + v.plate)}</div>
       ${ins.insurer || ins.claim ? `<div><div class="ilbl">Insurance</div>${lines(ins.insurer, ins.claim && "Claim #" + ins.claim, ins.adjuster && "Adjuster " + ins.adjuster)}</div>` : ""}
     </div>
     <table><thead><tr><th>Work</th><th class="r">Amount</th></tr></thead>
-      <tbody><tr><td><b>${esc(j.title || "Repair")}</b>${j.description ? `<div style="color:#4B5563">${esc(j.description)}</div>` : ""}</td><td class="r">${+j.amount ? money(j.amount) : "To be determined"}</td></tr></tbody></table>
+      <tbody><tr><td><b>${esc(workText(j) || "Repair")}</b>${j.description ? `<div style="color:#4B5563">${esc(j.description)}</div>` : ""}</td><td class="r">${+j.amount ? money(j.amount) : "To be determined"}</td></tr></tbody></table>
     <div class="itot"><div><span>${isEst ? "Estimate total" : "Total"}</span><span>${+j.amount ? money(j.amount) : "To be determined"}</span></div>
       ${pays.map(p => `<div style="color:#4B5563"><span>Paid ${esc(K.fmt(K.D(p.paid_on)))} · ${esc(METHODS[p.method] || "")}</span><span>−${money(p.amount)}</span></div>`).join("")}
-      ${!isEst && +j.amount ? `<div class="idue"><span>${balance(j) > 0 ? "Balance due" : "Paid in full"}</span><span>${money(balance(j))}</span></div>` : ""}</div>
-    <div class="inote">${esc(isEst ? "This estimate is good for 30 days. If hidden damage is found during the repair, the price may change, and the shop will call you first." : balance(j) > 0 ? `Please pay at the shop or call ${a.phone}. Thank you for choosing ${a.name}.` : `Paid in full. Thank you for choosing ${a.name}.`)}</div>
+      ${!isEst && +j.amount ? `<div class="idue"><span>${isDraftDoc(j) ? "Balance" : balance(j) > 0 ? "Balance due" : "Paid in full"}</span><span>${money(balance(j))}</span></div>` : ""}</div>
+    <div class="inote">${esc(isDraftDoc(j) ? "Draft. This becomes the invoice when you tap Create Invoice and pick the invoice date." : isEst ? "This estimate is good for 30 days. If hidden damage is found during the repair, the price may change, and the shop will call you first." : balance(j) > 0 ? `Please pay at the shop or call ${a.phone}. Thank you for choosing ${a.name}.` : `Paid in full. Thank you for choosing ${a.name}.`)}</div>
   </div>`;
 }
 const INV_CSS = `body{margin:0;font:.875rem/1.5 "Work Sans",system-ui,-apple-system,Arial,sans-serif;color:#1a1f26}.inv{max-width:7.2in;margin:0 auto;padding:.2in 0;border-top:6px solid #C83802}.ihead{display:flex;justify-content:space-between;gap:16px;padding-top:14px}.ibrand{font:400 1.75rem/1 "Bebas Neue",Impact,sans-serif;letter-spacing:.06em;color:#0f2740}.imeta{text-align:right}.ikind{font:400 1.75rem/1 "Bebas Neue",Impact,sans-serif;letter-spacing:.05em;color:#A32D00}.icols{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:22px 0}.ilbl{font-size:.6875rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#545D69;margin-bottom:2px}table{width:100%;border-collapse:collapse;margin:6px 0 14px}th{text-align:left;font-size:.6875rem;letter-spacing:.1em;text-transform:uppercase;color:#545D69;border-bottom:2px solid #1a1f26;padding:6px 0}td{padding:10px 0;border-bottom:1px solid #e3e6ea;vertical-align:top}.r{text-align:right;white-space:nowrap;padding-left:16px}.inv{overflow-wrap:break-word}.itot{margin-left:auto;width:300px;display:grid;gap:4px}.itot div{display:flex;justify-content:space-between;gap:16px}.idue{border-top:2px solid #1a1f26;padding-top:8px;margin-top:4px;font-size:1.2rem;font-weight:700}.inote{margin-top:22px;color:#4b5563;font-size:.8125rem}@page{margin:.6in}`;
@@ -1513,13 +1539,14 @@ function printHtml(title, body, css, win) {
 const LETTER_CSS = `body{font:1rem/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#111;max-width:7in;margin:0.8in auto;white-space:pre-wrap}@page{margin:0.7in}@media print{body{margin:0}}`;
 function printText(title, text) { printHtml(title, esc(text), LETTER_CSS); }
 function invoiceModal(j) {
-  const c = cust(j.customer_id) || {}; const kind = docKind(j);
-  openModal(`<h2>${kind}</h2>
+  const c = cust(j.customer_id) || {}; const draft = isDraftDoc(j); const kind = draft ? "Draft" : docKind(j);
+  openModal(`<h2>${draft ? "Preview Invoice" : kind}</h2>
+    ${draft ? `<div class="notice"><div class="ni">${icon("doc")}<span>This is a preview. Nothing has been sent. It becomes the invoice when you tap Create Invoice.</span></div></div>` : ""}
     ${!+j.amount ? `<div class="notice"><div class="ni">${icon("warn")}<span>This job has no price yet.</span></div><div><button class="btn sm" type="button" data-act="edit-job" data-id="${j.id}">Add Price…</button></div></div>` : ""}
     <div class="invwrap">${invoiceHtml(j)}</div>
-    ${c.email ? "" : `<div class="hint">To email it, add ${esc(c.name ? c.name.split(" ")[0] + "'s" : "the customer's")} email on their customer screen.</div>`}
+    ${c.email || draft ? "" : `<div class="hint">To email it, add ${esc(c.name ? c.name.split(" ")[0] + "'s" : "the customer's")} email on their customer screen.</div>`}
     <div class="modalfoot">
-      ${c.email ? `<button class="btn" type="button" data-act="email-invoice" data-id="${j.id}" data-busy="Sending…">${icon("mail")}Email ${kind}</button>` : ""}
+      ${c.email && !draft ? `<button class="btn" type="button" data-act="email-invoice" data-id="${j.id}" data-busy="Sending…">${icon("mail")}Email ${kind}</button>` : ""}
       <button class="btn primary" type="button" data-act="print-invoice" data-id="${j.id}">${icon("print")}Print ${kind}</button></div>`);
 }
 
@@ -1544,13 +1571,13 @@ function backup(kind) {
 
 // ---- customer link (view the estimate or invoice, approve the estimate) ----
 const linkUrl = tok => `${location.origin}${location.pathname.replace(/[^/]*$/, "")}estimate.html?t=${tok}`;
-async function customerLink(j) {
+async function customerLink(j, opts = {}) {
   let link = S.links.find(l => l.job_id === j.id && l.active);
   if (!link) {
     const b = new Uint8Array(24); crypto.getRandomValues(b);
     const token = [...b].map(x => x.toString(16).padStart(2, "0")).join("");
     const { data, error } = await sb.from("shop_job_links").insert({ token, account_id: S.account.id, job_id: j.id }).select().single();
-    if (error) { toast(friendly(error)); return; }
+    if (error) { toast(friendly(error)); return false; }
     S.links.unshift(data); link = data;
     route(true); // the job screen underneath now says "Link made …"
   }
@@ -1566,7 +1593,8 @@ async function customerLink(j) {
     <div class="modalfoot">
       <button class="btn ${canText || c.email ? "" : "primary"}" type="button" data-act="link-send" data-how="copy" data-id="${j.id}">Copy Message</button>
       ${c.email ? `<button class="btn ${canText ? "" : "primary"}" type="button" data-act="link-send" data-how="email" data-id="${j.id}" data-busy="Sending…">${icon("mail")}Email</button>` : ""}
-      ${canText ? `<button class="btn primary" type="button" data-act="link-send" data-how="sms" data-id="${j.id}">${icon("message")}Text</button>` : ""}</div></div>`);
+      ${canText ? `<button class="btn primary" type="button" data-act="link-send" data-how="sms" data-id="${j.id}">${icon("message")}Text</button>` : ""}</div></div>`, { onClose: opts.onClose });
+  return true;
 }
 async function linkSend(how, j, btn) {
   const c = cust(j.customer_id) || {}; const text = $("lnkText").value; modalDirty = false;
@@ -1697,7 +1725,7 @@ function renderMoney() {
 function renderCustomers() {
   const row = c => {
     const js = S.jobs.filter(j => j.customer_id === c.id); const o = js.filter(owes).reduce((a, j) => a + balance(j), 0);
-    return `<a class="row" href="#customer/${c.id}"><div style="min-width:0"><div class="t">${esc(c.name)}</div><div class="s">${esc([c.phone, c.email].filter(Boolean).join(" · ") || "No phone or email")} · ${plural(js.length, "job")}</div>${o ? `<div style="margin-top:4px"><span class="chip soon num">${money(o)} owed</span></div>` : ""}</div>
+    return `<a class="row" href="#customer/${c.id}"><div style="min-width:0"><div class="t">${esc(c.name)}</div><div class="s">${esc([c.phone || (!c.email ? "No phone or email" : ""), plural(js.length, "job")].filter(Boolean).join(" · "))}</div>${c.email ? `<div class="s">${esc(c.email)}</div>` : ""}${o ? `<div style="margin-top:4px"><span class="chip soon num">${money(o)} owed</span></div>` : ""}</div>
       ${chev()}</a>`;
   };
   $("main").innerHTML = `
@@ -1712,7 +1740,7 @@ function renderCustomer(id) {
   const js = S.jobs.filter(j => j.customer_id === c.id); const o = js.filter(owes).reduce((a, j) => a + balance(j), 0);
   const tel = (c.phone || "").replace(/[^\d+]/g, "");
   $("main").innerHTML = `
-    <div class="head"><h1 class="title1">${esc(c.name)}</h1><div class="amountline"><span class="n">${money(o)}</span><span class="l">owed</span></div></div>
+    <div class="head"><h1 class="title1">${esc(c.name)}</h1>${o > 0 ? `<div class="amountline"><span class="n">${money(o)}</span><span class="l">owed</span></div>` : `<div class="small">Nothing owed right now</div>`}</div>
     <div class="quick"><button class="btn primary big" type="button" data-act="new-job-for" data-id="${c.id}">${icon("plus")}Add Job</button></div>
     ${tel || c.email ? `<div class="btnrow">${tel ? `<a class="btn" href="tel:${esc(tel)}">${icon("phone")}Call</a><a class="btn" href="sms:${esc(tel)}">${icon("message")}Text</a>` : ""}${c.email ? `<a class="btn" href="mailto:${esc(c.email)}">${icon("mail")}Email</a>` : ""}</div>` : ""}
     <div class="twocol"><section class="group" aria-labelledby="ctH"><h2 class="ghead" id="ctH">Contact</h2><div class="box">
@@ -1843,7 +1871,7 @@ async function startLien(j) {
       owner: { name: c.name || "", address: c.address || "" }, contractor: {},
       vehicle: j.kind === "property" ? {} : { ...(j.vehicle || {}) },
       property: j.kind === "property" ? { address: j.property?.address || "", county: j.property?.county || "", legal: "" } : {},
-      residential: !!j.property?.residential, newResidential: false, amount: String(balance(j)), description: j.title || j.description || "",
+      residential: !!j.property?.residential, newResidential: false, amount: String(balance(j)), description: workText(j) || j.description || "",
       dates: { lastWork: j.completed_on || "", ...(track === "tow" ? { possession: j.completed_on || "" } : {}), ...(have === false ? { released: val("lnRel") } : {}) }, saleTime: "10:00 AM", done: {} };
     const { data: row, error } = await sb.from("shop_liens").insert({ account_id: S.account.id, job_id: j.id, track, data }).select().single();
     if (error) return toast(friendly(error));
@@ -1874,7 +1902,7 @@ function renderLien(id) {
   $("main").innerHTML = `
     <div class="head"><p class="eyebrow">${esc(K.TRACKS[c.track].label)} lien · ${esc(K.TRACKS[c.track].law)}${closed ? " · Closed" : ""}</p><h1 class="title1">${esc(lienLabel(l))}</h1>
       <div class="amountline"><span class="n">${money(c.amount)}</span><span class="l">owed</span></div>
-      ${job ? `<div><a class="linkbtn" href="#job/${job.id}">${icon("car")}Open Job: ${esc(job.title || vehicleText(job))}</a></div>` : `<div class="small">Not linked to a job</div>`}</div>
+      ${job ? `<div><a class="linkbtn" href="#job/${job.id}">${icon("car")}Open Job: ${esc(workText(job) || vehicleText(job))}</a></div>` : `<div class="small">Not linked to a job</div>`}</div>
     ${closed ? `<div class="nextcard good"><div class="title3">This case is closed</div><div class="hint">${job && job.status === "paid" ? "The customer paid in full. Print the release below and give it to them." : (l.data?.writtenOff ? "Written off: closed without payment. Tap Reopen Case to try collecting again." : job && balance(job) > 0 ? "This case closed when the invoice was paid. That payment was voided, so the invoice is owed again. Tap Reopen Case to keep going." : "Closed without payment.")}</div>${job && !(balance(job) > 0) ? "" : `<div class="row2"><button class="btn" type="button" data-act="reopen-lien" data-busy="Reopening…">Reopen Case</button></div>`}</div>`
     : n ? `<div class="nextcard ${st && st.cls === "over" ? "urgent" : ""}"><p class="eyebrow">Step ${all.indexOf(all.find(s => s.key === n.key)) + 1} of ${all.length}</p><div class="title3">${esc(n.title)}</div>
         <div class="hint">${esc(n.detail)}${ui.help ? " " + esc(ui.help) : ""}</div>
@@ -2262,7 +2290,7 @@ document.addEventListener("click", async e => {
     case "stage-done": return j && stageDone(j);
     case "stage-invoice": return j && stageInvoice(j);
     case "stage-back": return j && busy(t, () => stageBack(j));
-    case "edit-job": return j && editJob(j);
+    case "edit-job": return j && editJob(j, t.dataset.focus);
     case "del-job": return j && deleteJob(j);
     case "new-customer": return customerModal(null);
     case "edit-customer": return customerModal(cust(id));
@@ -2351,7 +2379,7 @@ function keepTokens(root) {
     while ((m = TOKEN_RX.exec(tx))) {
       if (m.index > last) frag.appendChild(document.createTextNode(tx.slice(last, m.index)));
       const sp = document.createElement("span");
-      if (m[0].includes("@")) { sp.className = "tok email"; m[0].split(/(?=@)/).forEach((part, i) => { if (i) sp.appendChild(document.createElement("wbr")); sp.appendChild(document.createTextNode(part)); }); }
+      if (m[0].includes("@")) { sp.className = "tok email"; m[0].split(/(?=[@.])/).forEach((part, i) => { if (i) sp.appendChild(document.createElement("wbr")); const ep = document.createElement("span"); ep.className = "ep"; ep.textContent = part; sp.appendChild(ep); }); }
       else { sp.className = "tok nowrap"; sp.textContent = m[0]; }
       frag.appendChild(sp); last = m.index + m[0].length;
     }

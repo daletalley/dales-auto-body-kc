@@ -119,7 +119,9 @@ svg.icon { width: 1.25em; height: 1.25em; flex: none; }
 .secondary-text, .hint, .small { color: var(--label-2); font-size: var(--t-callout); line-height: 1.45; }
 .num, .date { font-variant-numeric: tabular-nums; }
 .nowrap { white-space: nowrap; }
-.tok.email { white-space: normal; }
+/* an email stays whole when it fits on a line; when it can't, it breaks only before "@" or a dot */
+.tok.email { white-space: normal; display: inline-block; max-width: 100%; overflow-wrap: break-word; word-break: normal; }
+.tok.email .ep { display: inline-block; max-width: 100%; }
 h1, h2, h3, .title1, .title2, .title3, .headline { text-wrap: balance; }
 .mono { font-variant-numeric: tabular-nums; letter-spacing: .04em; overflow-wrap: anywhere; }
 .selectable { -webkit-user-select: text; user-select: text; }
@@ -283,10 +285,13 @@ label.row { cursor: pointer; }
 .kv dt, .kv dd { padding: 10px 0; border-top: 1px solid var(--sep); margin: 0; }
 .kv dt:first-of-type, .kv dt:first-of-type + dd { border-top: 0; }
 .kv dt { color: var(--label-2); padding-inline-end: 16px; }
-.kv dd { overflow-wrap: anywhere; min-width: 0; text-align: end; -webkit-user-select: text; user-select: text; }
+.kv dd { overflow-wrap: break-word; min-width: 0; text-align: end; -webkit-user-select: text; user-select: text; }
 .kv dd .small { text-align: end; }
 .kv dd a { display: inline-flex; align-items: center; min-height: 2.75rem; margin-block: -10px; }
-@media (max-width: 24rem) { .kv { grid-template-columns: minmax(0, 1fr); } .kv dd { text-align: start; border-top: 0; padding-top: 0; } .kv dd .small { text-align: start; } }
+/* label/value rows stack when the box is narrow for the current text size (a container query in rem, so the
+   iPhone's larger text stacks them too) instead of squeezing long values into ragged right-aligned blocks */
+.box:has(> .kv) { container-type: inline-size; }
+@container (max-width: 20rem) { .kv { grid-template-columns: minmax(0, 1fr); } .kv dd { text-align: start; border-top: 0; padding-top: 0; } .kv dd .small { text-align: start; } .kv dd .fwarn { justify-content: flex-start !important; } }
 html.big .kv { grid-template-columns: minmax(0, 1fr); } html.big .kv dd { text-align: start; border-top: 0; padding-top: 0; }
 a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 .row .v { min-width: 0; }
@@ -368,6 +373,11 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 .amountline { display: flex; align-items: baseline; gap: 8px 16px; flex-wrap: wrap; }
 .amountline .n { font-size: var(--t-title1); font-weight: 700; font-variant-numeric: tabular-nums; }
 .amountline .l { color: var(--label-2); }
+/* no price yet: a quiet placeholder with its Add action, not a big headline */
+.amountline.none { align-items: center; }
+.amountline.none .n { font-size: var(--t-title3); font-weight: 600; color: var(--label-2); }
+.head .placeholder { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; }
+.head .placeholder .linkbtn { margin-block: 0; }
 .bignum { font-size: 2.25rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; letter-spacing: -.01em; }
 .quick { display: flex; gap: 12px; flex-wrap: wrap; }
 .quick > .btn { flex: 1 1 11rem; }
@@ -414,8 +424,12 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 @media (min-width: 1280px) { .board.cols4 .jrow { grid-template-columns: minmax(0, 1fr) auto; } .board.cols4 .jthumb { display: none; } }
 
 /* ---------- Job page ---------- */
+/* stage tracker: five equal columns, each label centred under its circle (two lines if needed: "In / Shop").
+   Sized in em of the label text, so when the labels can't fit (narrow phone or large text) it becomes a short vertical list. */
+.trackwrap { container-type: inline-size; font-size: min(var(--t-footnote), 14px); }
 .track { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.track li { position: relative; display: grid; justify-items: center; align-content: start; gap: 6px; text-align: center; padding-inline: 2px; min-width: 0; font-size: min(var(--t-footnote), 14px); color: var(--label-2); font-weight: 500; line-height: 1.2; }
+.track li { position: relative; display: grid; justify-items: center; align-content: start; gap: 6px; text-align: center; padding-inline: 3px; min-width: 0; font-size: 1em; color: var(--label-2); font-weight: 500; line-height: 1.2; overflow-wrap: normal; hyphens: none; }
+.track .tl { max-width: 100%; }
 .track li::before { content: ""; position: absolute; top: .8rem; left: -50%; right: 50%; height: 3px; background: var(--sep); }
 .track li:first-child::before { display: none; }
 .track li.done::before, .track li.now::before { background: var(--green); }
@@ -425,9 +439,11 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 .track li.now { color: var(--label); font-weight: 700; }
 .track li.now .dot { background: var(--navy); border-color: var(--navy); color: #fff; box-shadow: 0 0 0 4px var(--fill-2); }
 @media (prefers-color-scheme: dark) { .track li.now .dot { background: var(--label); border-color: var(--label); color: var(--bg); } }
-.track .sh { display: none; }
-@media (max-width: 440px) { .track li:nth-child(3) .lg { display: none; } .track li:nth-child(3) .sh { display: inline; } }
-@media (max-width: 380px) { .track li { font-size: var(--t-caption2); } .track .lg { display: none; } .track .sh { display: inline; } }
+@container (max-width: 25em) {
+  .track { grid-template-columns: minmax(0, 1fr); }
+  .track li { grid-template-columns: 1.65rem minmax(0, 1fr); justify-items: start; align-items: center; text-align: start; column-gap: 12px; padding: 4px 0; font-size: var(--t-subhead); }
+  .track li::before { top: -50%; bottom: 50%; left: calc(.825rem - 1.5px); right: auto; width: 3px; height: auto; }
+}
 .nextcard { background: var(--bg-2); border-radius: var(--r-xl); padding: 18px; display: grid; gap: 12px; }
 .nextcard.urgent { box-shadow: inset 0 0 0 2px var(--red); }
 .nextcard.good { background: var(--green-soft); }
@@ -486,6 +502,7 @@ html.big .aging .bucket { min-height: 0; grid-template-columns: minmax(0, 1fr) a
 .bucket .ck svg { width: .9rem; height: .9rem; display: none; }
 .bucket[aria-pressed="true"] .ck svg { display: block; }
 .bucket.empty0 { cursor: default; }
+.bucket.empty0 .ck { display: none; }
 .bucket.empty0 .n { color: var(--label-2); }
 
 /* ---------- Liens ---------- */
