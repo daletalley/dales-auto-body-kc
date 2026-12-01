@@ -106,13 +106,15 @@ svg.i{width:1.25em;height:1.25em;flex:none}
 .callpill:active{opacity:.6}
 .menubtn{flex:none;display:none;width:44px;height:44px;font-size:17px;border-radius:50%;border:0;background:transparent;color:var(--label);cursor:pointer;place-items:center}
 .menubtn:active{opacity:.6}
-.menu{position:absolute;right:var(--gut);top:calc(100% + 8px);min-width:15rem;background:var(--bg-2);border:1px solid var(--sep);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.18);padding:6px;display:grid}
+.menu{position:absolute;right:var(--gut);top:calc(100% + 8px);min-width:min(15rem,100vw - 2*var(--gut));max-width:calc(100vw - 2*var(--gut));background:var(--bg-2);border:1px solid var(--sep);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.18);padding:6px;display:grid}
 .menu[hidden]{display:none}
 .menu a{color:var(--label);text-decoration:none;font-size:var(--t-body);min-height:48px;display:flex;align-items:center;padding:0 14px;border-radius:10px}
 .menu a+a{border-top:1px solid var(--sep);border-top-left-radius:0;border-top-right-radius:0}
 .menu a:not(:last-child){border-bottom-left-radius:0;border-bottom-right-radius:0}
 .menu a:active{background:var(--accent-soft)}
 @media (max-width:52rem){.links{display:none}.menubtn{display:grid}}
+/* the links switch to the ••• menu whenever they no longer fit (also at larger text) */
+@container (max-width:48em){.links{display:none}.menubtn{display:grid}}
 @media (max-width:30rem){.brand-sub{display:none}.brand-name{letter-spacing:.05em}.bar .wrap{column-gap:8px}}
 @container (max-width:330px){.callpill{padding:0}.callpill .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
 
@@ -134,15 +136,16 @@ svg.i{width:1.25em;height:1.25em;flex:none}
 .band .btn.secondary:hover{background:rgba(255,255,255,.08)}
 
 /* ---------- status in plain words (not colour alone: dot + words) ---------- */
-.status{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 10px;font-weight:600;font-size:var(--t-subhead);padding:10px 16px 10px 14px;border-radius:16px;border:1px solid var(--sep);background:var(--bg-2)}
-.status i{width:.625rem;height:.625rem;border-radius:50%;background:var(--label-3);flex:none}
+.status{display:inline-flex;align-items:flex-start;gap:10px;font-weight:600;font-size:var(--t-subhead);padding:10px 16px 10px 14px;border-radius:16px;border:1px solid var(--sep);background:var(--bg-2)}
+.status i{width:.625rem;height:.625rem;border-radius:50%;background:var(--label-3);flex:none;margin-top:.45em}
+.status .st-t{display:flex;flex-wrap:wrap;gap:2px 10px}
 .status.open i{background:var(--open)} .status.open b{color:var(--open)}
 .status b{font-weight:600}
 .status.closed i{background:transparent;box-shadow:inset 0 0 0 2px var(--label-2)} .status.closed b{color:var(--closed)}
 .status.appt i{background:var(--appt)} .status.appt b{color:var(--appt)}
-.status span{color:var(--label-2);font-weight:500}
+.status .st-t>span{color:var(--label-2);font-weight:500}
 .band .status{background:rgba(255,255,255,.06);border-color:var(--band-sep)}
-.band .status span{color:var(--band-label-2)}
+.band .status .st-t>span{color:var(--band-label-2)}
 .band .status.open b{color:#4cd98a} .band .status.open i{background:#4cd98a}
 .band .status.closed b{color:var(--band-label)} .band .status.closed i{background:transparent;box-shadow:inset 0 0 0 2px var(--band-label-2)}
 .weekhours{color:var(--band-label-2);font-size:var(--t-subhead);margin:-.9rem 0 1.5rem}
@@ -281,7 +284,7 @@ footer a:active{opacity:.6}
         <p class="eyebrow">1310 State Avenue, <span class="nw">Kansas City, KS</span><span class="eb-sep"> • </span><br class="eb-br"><span class="nw">Est. 1975</span></p>
         <h1>Honest auto body care since 1975.</h1>
         <p class="lede">Dale straightens metal, lays down clean paint, and keeps KC cars moving.</p>
-        <p class="status" data-status><i aria-hidden="true"></i><b>Open weekdays 10 AM – 6 PM</b></p>
+        <p class="status" data-status><i aria-hidden="true"></i><span class="st-t"><b>Open weekdays 10 AM – 6 PM</b></span></p>
         <p class="weekhours">Mon–Fri 10 AM – 6 PM<span class="eb-sep"> · </span><br class="eb-br">Sat–Sun by appointment</p>
         <div class="btns" data-hero-btns>
           <a class="btn primary" href="tel:+19133716654"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg><span>Call <span class="nw">(913) 371-6654</span></span></a>
@@ -377,7 +380,7 @@ footer a:active{opacity:.6}
         </div>
         <div class="card">
           <p class="k">Hours</p>
-          <p class="status" data-status style="margin:.9rem 0 .4rem"><i aria-hidden="true"></i><b>Open weekdays 10 AM – 6 PM</b></p>
+          <p class="status" data-status style="margin:.9rem 0 .4rem"><i aria-hidden="true"></i><span class="st-t"><b>Open weekdays 10 AM – 6 PM</b></span></p>
           <table class="hours" data-hours>
             <caption class="sr">Shop hours</caption>
             <tr data-d="1"><th scope="row">Monday</th><td>10 AM – 6 PM</td></tr>
@@ -428,9 +431,9 @@ footer a:active{opacity:.6}
     if (wk && m >= 600 && m < 1080) { c = 'open'; main = 'Open now'; sub = 'Closes at 6 PM'; }
     else if (wk && m < 600) { c = 'closed'; main = 'Closed'; sub = 'Opens today at 10 AM'; }
     else if (d >= 1 && d <= 4) { c = 'closed'; main = 'Closed'; sub = 'Opens tomorrow at 10 AM'; }
-    else if (d === 5) { c = 'closed'; main = 'Closed'; sub = 'Opens Monday at 10 AM'; }
+    else if (d === 5 || (d === 0 && m >= 1080)) { c = 'closed'; main = 'Closed'; sub = 'Opens Monday at 10 AM'; }
     else { c = 'appt'; main = 'Weekends by appointment'; sub = 'Call to set a time'; }
-    const html = `<i aria-hidden="true"></i><b>${main}</b><span>${sub}</span>`;
+    const html = `<i aria-hidden="true"></i><span class="st-t"><b>${main}</b><span>${sub}</span></span>`;
     document.querySelectorAll('[data-status]').forEach(el => {
       if (el.dataset.state === html) return; // only touch the page when something changed
       el.dataset.state = html; el.className = 'status ' + c; el.innerHTML = html;
@@ -470,7 +473,11 @@ footer a:active{opacity:.6}
   prev.addEventListener('click', () => go(-1));
   next.addEventListener('click', () => go(1));
   const last = strip.lastElementChild;
-  const ends = () => { prev.disabled = strip.scrollLeft < 8; next.disabled = strip.scrollLeft + strip.clientWidth > strip.scrollWidth - 8 || last.getBoundingClientRect().right <= strip.getBoundingClientRect().right + 8; };
+  const ends = () => {
+    const a = document.activeElement;
+    prev.disabled = strip.scrollLeft < 8; next.disabled = strip.scrollLeft + strip.clientWidth > strip.scrollWidth - 8 || last.getBoundingClientRect().right <= strip.getBoundingClientRect().right + 8;
+    if (a === next && next.disabled) prev.focus(); else if (a === prev && prev.disabled) next.focus(); // keep keyboard focus visible
+  };
   strip.addEventListener('scroll', ends, { passive: true }); addEventListener('resize', ends); ends();
   strip.addEventListener('keydown', e => { if (e.key === 'ArrowRight') { e.preventDefault(); next.click(); } if (e.key === 'ArrowLeft') { e.preventDefault(); prev.click(); } });
 
