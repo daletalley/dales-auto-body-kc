@@ -73,7 +73,7 @@
 }}
 
 /* Dynamic Type: on iPhone the root follows the Text Size setting */
-html{font-size:100%;-webkit-text-size-adjust:100%;scroll-padding-top:5rem}
+html{font-size:100%;-webkit-text-size-adjust:100%;scroll-padding-top:4.25rem}
 button{font:inherit}
 @supports (font: -apple-system-body){html{font:-apple-system-body}:root{--t-body:1rem}}
 *{box-sizing:border-box}
@@ -124,7 +124,7 @@ svg.i{width:1.25em;height:1.25em;flex:none}
 .btn:active{opacity:.7}
 .nw{white-space:nowrap}
 .eb-br{display:none}
-@media (max-width:48rem){.eb-sep{display:none}.eb-br{display:inline}}
+@media (max-width:64rem){.eb-sep{display:none}.eb-br{display:inline}}
 .btn.primary{background:var(--accent);color:var(--on-accent)}
 .btn.primary:hover{background:var(--accent-press)}
 .btn.secondary{background:transparent;color:var(--label);box-shadow:inset 0 0 0 2px var(--ring)}
@@ -163,8 +163,8 @@ svg.i{width:1.25em;height:1.25em;flex:none}
 .hero-photo{border-radius:28px;overflow:hidden;aspect-ratio:741/544;background:#13283d;box-shadow:0 30px 80px rgba(0,0,0,.4)}
 .hero-photo img{width:100%;height:100%;object-fit:cover}
 @media (max-width:48rem){.hero .grid2{grid-template-columns:minmax(0,1fr);gap:2.25rem}}
-@media (min-width:48.01rem) and (max-width:64rem){.hero .grid2{gap:2rem}}
-@media (max-height:31.25rem) and (orientation:landscape){.hero{padding:1.25rem 0 2rem}.hero .eyebrow{margin-bottom:.4rem}.hero h1{font-size:2.75rem}.hero .lede{margin:.5rem 0 .9rem}.hero .status{margin-bottom:.9rem;padding-block:6px}.weekhours{margin:-.5rem 0 .9rem}.bar .wrap{min-height:3.25rem}.dock{display:none!important}body{padding-bottom:0!important}}
+@media (min-width:48.01rem) and (max-width:64rem){.hero .grid2{gap:2rem}.hero .btns{flex-direction:column;align-items:stretch}.visit .btns{max-width:26rem}}
+@media (max-height:31.25rem) and (orientation:landscape){.hero{padding:1.25rem 0 2rem}.hero .eyebrow{margin-bottom:.4rem}.hero h1{font-size:2.75rem}.hero .lede{margin:.5rem 0 .9rem}.hero .status{margin-bottom:.9rem;padding-block:6px}.weekhours{margin:-.5rem 0 .9rem}.bar .wrap{min-height:3.25rem}section.s{padding:2rem 0}.s-head{margin-bottom:1.25rem}.dock{display:none!important}body{padding-bottom:0!important}}
 @media (max-width:37.5rem){.hero{padding:1.75rem 0 2rem}.hero .btns{flex-direction:column;align-items:stretch}.hero-photo{border-radius:20px}}
 
 /* ---------- sections ---------- */
@@ -183,8 +183,8 @@ section.alt{background:var(--bg-3)}
 .g4{grid-template-columns:repeat(auto-fit,minmax(min(100%,14em),1fr))}
 .g3{grid-template-columns:repeat(auto-fit,minmax(min(100%,17em),1fr))}
 .card{container-type:inline-size;background:var(--bg-2);border-radius:var(--r);padding:1.75rem;box-shadow:var(--shadow);border:1px solid var(--sep)}
-.card .ic{width:2.75rem;height:2.75rem;border-radius:12px;display:grid;place-items:center;background:var(--bg-3);color:var(--label);margin-bottom:1.1rem}
-.card .ic svg{width:1.5rem;height:1.5rem}
+.card .ic{width:3rem;height:3rem;border-radius:12px;display:grid;place-items:center;background:var(--bg-3);color:var(--label);margin-bottom:1.1rem}
+.card .ic svg{width:1.75rem;height:1.75rem}
 .card h3{margin-bottom:.4rem}
 .card p{color:var(--label-2);line-height:1.5;text-wrap:pretty}
 .card .eyebrow{display:block;margin-bottom:.5rem}
@@ -193,7 +193,8 @@ section.alt{background:var(--bg-3)}
 /* ---------- photos ---------- */
 .strip{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scroll-padding-inline:max(var(--gut),(100vw - var(--max))/2);padding:4px max(var(--gut),(100vw - var(--max))/2) 12px;scrollbar-width:none}
 .strip::-webkit-scrollbar{display:none}
-.strip figure{margin:0;flex:none;scroll-snap-align:start;height:clamp(18rem,40vw,27.5rem);border-radius:var(--r);overflow:hidden;background:var(--bg-2);border:1px solid var(--sep)}
+.strip:focus-visible{outline-offset:-3px}
+.strip figure{margin:0;flex:none;scroll-snap-align:start;height:min(clamp(18rem,40vw,27.5rem),calc((100vw - 2*var(--gut)) * .75));border-radius:var(--r);overflow:hidden;background:var(--bg-2);border:1px solid var(--sep)}
 .strip img{height:100%;width:auto}
 .strip figure:last-child{scroll-snap-align:end}
 .strip-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-top:1rem}
@@ -281,7 +282,7 @@ footer a:active{opacity:.6}
         <h1>Honest auto body care since 1975.</h1>
         <p class="lede">Dale straightens metal, lays down clean paint, and keeps KC cars moving.</p>
         <p class="status" data-status><i aria-hidden="true"></i><b>Open weekdays 10 AM – 6 PM</b></p>
-        <p class="weekhours">Mon–Fri 10 AM – 6 PM · Sat–Sun by appointment</p>
+        <p class="weekhours">Mon–Fri 10 AM – 6 PM<span class="eb-sep"> · </span><br class="eb-br">Sat–Sun by appointment</p>
         <div class="btns" data-hero-btns>
           <a class="btn primary" href="tel:+19133716654"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg><span>Call <span class="nw">(913) 371-6654</span></span></a>
           <a class="btn secondary" data-directions href="https://www.google.com/maps/dir/?api=1&amp;destination=1310+State+Avenue+Kansas+City+KS+66102" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-pin"/></svg>Get Directions</a>
@@ -300,10 +301,10 @@ footer a:active{opacity:.6}
         <p>Small shop focus with the tools to handle frame work, booth paint, and interior repair.</p>
       </div>
       <div class="grid g4">
-        <article class="card"><div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5 17h14M6 17l1.5-5h9L18 17M8 12l1.2-3.5h5.6L16 12M7 17v2M17 17v2"/></svg></div><h3>Collision &amp; frame</h3><p>Structural straightening, panel alignment, weld repair, and rust remediation that keeps you safe.</p></article>
-        <article class="card"><div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 4h12v5H4zM16 6.5h3v5h-8V15M10 15h2v5h-2z"/></svg></div><h3>Paint &amp; finish</h3><p>Prep, primer, and booth work with careful color matching and clean tape lines.</p></article>
-        <article class="card"><div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M7 4h7a2 2 0 0 1 2 2v8H7zM5 14h14v3H5zM7 17v3M17 17v3"/></svg></div><h3>Upholstery &amp; trim</h3><p>Seat rebuilds, headliners, carpet kits, and dash refreshes stitched clean and tight.</p></article>
-        <article class="card"><div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/></svg></div><h3>Insurance-friendly</h3><p>Estimates that speak insurance language without the dealership runaround.</p></article>
+        <article class="card"><div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 17v-4l2.2-5.2A2 2 0 0 1 7 6.5h10a2 2 0 0 1 1.8 1.3L21 13v4H3ZM3.5 13h17M3 17v2.5h3.5V17M17.5 17v2.5H21V17"/><circle cx="7" cy="15" r="1" fill="currentColor"/><circle cx="17" cy="15" r="1" fill="currentColor"/></svg></div><h3>Collision &amp; frame</h3><p>Structural straightening, panel alignment, weld repair, and rust remediation that keeps you safe.</p></article>
+        <article class="card"><div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3.5 3.5h13v6h-13zM16.5 6.5h4v6.5H11v2.5M9.5 15.5h3v5h-3z"/></svg></div><h3>Paint &amp; finish</h3><p>Prep, primer, and booth work with careful color matching and clean tape lines.</p></article>
+        <article class="card"><div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M7.5 3h7a2.5 2.5 0 0 1 2.5 2.5V13H5V5.5A2.5 2.5 0 0 1 7.5 3ZM3 13h18v4H3zM5.5 17v4M18.5 17v4"/></svg></div><h3>Upholstery &amp; trim</h3><p>Seat rebuilds, headliners, carpet kits, and dash refreshes stitched clean and tight.</p></article>
+        <article class="card"><div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M6 2.5h9l4 4v15H6zM15 2.5v4h4M9 11h7M9 14.5h7M9 18h4.5"/></svg></div><h3>Insurance-friendly</h3><p>Estimates that speak insurance language without the dealership runaround.</p></article>
       </div>
     </div>
   </section>
@@ -458,10 +459,16 @@ footer a:active{opacity:.6}
   // Photo strip: swipe, or the on-screen arrows (every gesture has a button)
   const strip = document.querySelector('[data-strip]');
   const prev = document.querySelector('[data-prev]'), next = document.querySelector('[data-next]');
-  const step = () => Math.max(strip.clientWidth * 0.8, 280);
   const smooth = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
-  prev.addEventListener('click', () => strip.scrollBy({ left: -step(), behavior: smooth }));
-  next.addEventListener('click', () => strip.scrollBy({ left: step(), behavior: smooth }));
+  const figs = [...strip.children];
+  const go = dir => {
+    const pad = figs[0].offsetLeft, at = strip.scrollLeft;
+    const offs = figs.map(f => f.offsetLeft - pad);
+    const target = dir > 0 ? offs.find(o => o > at + 4) : [...offs].reverse().find(o => o < at - 4);
+    strip.scrollTo({ left: target ?? (dir > 0 ? strip.scrollWidth : 0), behavior: smooth });
+  };
+  prev.addEventListener('click', () => go(-1));
+  next.addEventListener('click', () => go(1));
   const last = strip.lastElementChild;
   const ends = () => { prev.disabled = strip.scrollLeft < 8; next.disabled = strip.scrollLeft + strip.clientWidth > strip.scrollWidth - 8 || last.getBoundingClientRect().right <= strip.getBoundingClientRect().right + 8; };
   strip.addEventListener('scroll', ends, { passive: true }); addEventListener('resize', ends); ends();
