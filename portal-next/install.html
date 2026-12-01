@@ -19,25 +19,28 @@
 :root { --navy: #0f2740; --panel: #13283f; --rust: #F54503; --amber: #e8bf57; --cream: #f5eee2; --stone: #d8cabc; --muted: #8fa0b6; --line: rgba(255,255,255,.12); --good: #5fd39a; color-scheme: dark; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { background: #0f2134; }
-body { margin: 0; font-family: "Work Sans", system-ui, sans-serif; background: linear-gradient(180deg, #0d1c2a, #0f2134) fixed; color: var(--cream); line-height: 1.55; font-size: 17px; min-height: 100vh; }
+html { background: #0f2134; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+@supports (font:-apple-system-body) { html { font: -apple-system-body; } }
+body { margin: 0; font-family: "Work Sans", system-ui, sans-serif; background: linear-gradient(180deg, #0d1c2a, #0f2134) fixed; color: var(--cream); line-height: 1.55; font-size: 1.0625rem; min-height: 100vh; }
 .wrap { min-height: 100vh; min-height: 100dvh; align-content: start; max-width: 560px; margin: 0 auto; padding: 28px max(16px, env(safe-area-inset-right, 0px)) calc(80px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); display: grid; gap: 18px; }
 .top { display: flex; gap: 14px; align-items: center; }
 .top img { width: 72px; height: 72px; border-radius: 16px; }
-h1 { text-wrap: balance; font-family: "Bebas Neue", Impact, sans-serif; font-weight: 400; font-size: 40px; letter-spacing: .03em; margin: 0; line-height: 1; }
-.sub { color: var(--amber); font-size: 12px; letter-spacing: .2em; text-transform: uppercase; font-weight: 700; }
+h1 { text-wrap: balance; font-family: "Bebas Neue", Impact, sans-serif; font-weight: 400; font-size: 2.5rem; letter-spacing: .03em; margin: 0; line-height: 1; }
+.sub { color: var(--amber); font-size: .75rem; letter-spacing: .2em; text-transform: uppercase; font-weight: 700; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 18px; display: grid; gap: 14px; }
-.btn { display: flex; justify-content: center; align-items: center; text-align: center; text-wrap: balance; gap: 8px; width: 100%; border: 0; border-radius: 999px; padding: 16px 20px; font: inherit; font-weight: 700; font-size: 18px; cursor: pointer; text-decoration: none; }
+.btn { display: flex; justify-content: center; align-items: center; text-align: center; text-wrap: balance; gap: 8px; width: 100%; border: 0; border-radius: 999px; padding: 16px 20px; font: inherit; font-weight: 700; font-size: 1.125rem; cursor: pointer; text-decoration: none; }
+.btn > span { min-width: 0; }
 .btn.primary { background: #C93A00; color: #fff; }
 .btn.line { background: transparent; color: var(--cream); border: 1px solid rgba(255,255,255,.25); }
 ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; counter-reset: s; }
-ol li { counter-increment: s; display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 12px; align-items: center; }
-ol li::before { content: counter(s); width: 38px; height: 38px; border-radius: 50%; background: #C93A00; color: #fff; font-weight: 700; display: grid; place-items: center; font-size: 18px; }
-.ico { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; width: 30px; height: 30px; border-radius: 8px; background: rgba(255,255,255,.1); margin: 0 3px; }
-.ico svg { width: 20px; height: 20px; }
-.note { font-size: 14px; color: var(--muted); }
+ol li { counter-increment: s; display: grid; grid-template-columns: 2.375rem minmax(0, 1fr); gap: 12px; align-items: center; }
+/* step numbers aren't buttons, so they're neutral (rust is only for things you can tap) */
+ol li::before { content: counter(s); width: 2.375rem; height: 2.375rem; border-radius: 50%; background: rgba(255,255,255,.12); border: 1.5px solid rgba(255,255,255,.3); color: var(--cream); font-weight: 700; display: grid; place-items: center; font-size: 1.125rem; }
+.ico { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; width: 1.875rem; height: 1.875rem; border-radius: 8px; background: rgba(255,255,255,.1); margin: 0 3px; }
+.ico svg { width: 1.25rem; height: 1.25rem; }
+.note { font-size: .9375rem; color: #a9b6c8; }
 .good { background: rgba(95,211,154,.14); border-color: var(--good); }
-.arrow { border: 0; font-family: inherit; cursor: pointer; position: fixed; bottom: max(10px, env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); font-size: 15px; font-weight: 700; color: #1b1405; background: var(--amber); padding: 8px 16px; border-radius: 999px; box-shadow: 0 8px 24px rgba(0,0,0,.5); white-space: nowrap; animation: bob 1.2s ease-in-out infinite; }
+.arrow { border: 0; font-family: inherit; cursor: pointer; position: fixed; bottom: max(10px, env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); font-size: .9375rem; font-weight: 700; color: #1b1405; background: var(--amber); padding: 8px 16px; border-radius: 999px; box-shadow: 0 8px 24px rgba(0,0,0,.5); white-space: nowrap; animation: bob 1.2s ease-in-out 3; }
 @keyframes bob { 50% { transform: translate(-50%, 8px); } }
 @media (prefers-reduced-motion: reduce) { .arrow { animation: none; } }
 </style>
@@ -47,7 +50,7 @@ ol li::before { content: counter(s); width: 38px; height: 38px; border-radius: 5
   <div class="top"><img src="icons/icon-192.png" alt=""><div><div class="sub">Dale's Auto Body&nbsp;· Staff</div><h1>Get the shop app</h1></div></div>
   <div class="note">For Dale's staff. Customers don't need this; use the link we texted you.</div>
 
-  <div class="card good" id="already" hidden><b>It's installed.</b><div>Open <b>Dale's Shop</b> from your home screen or desktop anytime.</div><a class="btn primary" href="./">Open the shop portal</a></div>
+  <div class="card good" id="already" hidden><b>It's installed.</b><div>Open <b>Dale's Shop</b> from your home screen or desktop anytime.</div><a class="btn primary" href="./">Open Shop Portal</a></div>
 
   <!-- Android / Chrome / Edge with a real install prompt -->
   <div class="card" id="promptCard" hidden>
@@ -68,7 +71,7 @@ ol li::before { content: counter(s); width: 38px; height: 38px; border-radius: 5
   <div class="card" id="iosOther" hidden>
     <div>On iPhone, this only works in <b>Safari</b>.</div>
     <div class="note">Copy this address and paste it into Safari: <b id="addr">daleskc.com/app</b></div>
-    <button class="btn line" id="copyAddr" type="button">Copy the address</button>
+    <button class="btn line" id="copyAddr" type="button">Copy Address</button>
   </div>
 
   <!-- Android without prompt (Samsung, Firefox, etc.) -->
@@ -85,7 +88,7 @@ ol li::before { content: counter(s); width: 38px; height: 38px; border-radius: 5
     <div id="deskText"></div>
   </div>
 
-  <a class="btn line" href="./">Skip, just open the shop portal</a>
+  <a class="btn line" href="./">Skip and Open Shop Portal</a>
   <div class="note">Free. No app store needed. It works even when the internet is spotty, and it updates by itself.</div>
 </main>
 <button class="arrow" id="arrow" type="button" hidden aria-label="Hint: the Share button is at the bottom of the screen. Tap to hide this hint.">Share button is down here ⬇</button>

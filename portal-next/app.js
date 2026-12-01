@@ -110,6 +110,9 @@ const FILLED = {
 const icon = (n, cls = "icon") => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ""}</svg>`;
 const iconFill = (n, cls = "icon") => `<svg class="${cls}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${FILLED[n] || ""}</svg>`;
 function fillIcons(root) { (root || document).querySelectorAll("[data-icon]").forEach(el => { el.outerHTML = icon(el.dataset.icon); }); }
+// Title Case for button labels built from kansas.js labels (the letters themselves keep their own wording)
+const MINOR = new Set(["a", "an", "and", "as", "at", "but", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with"]);
+const titleCase = str => String(str || "").replace(/[A-Za-z][\w']*/g, (w, i) => (i > 0 && MINOR.has(w.toLowerCase()) && !/[(\/]\s*$/.test(str.slice(0, i))) ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1));
 const chev = (txt = "") => `<span class="chev">${txt}</span>`;
 // money input: shows $, opens the decimal keypad, rejects letters, formats as 1,234.56 when you leave it
 const moneyVal = v => (v === "" || v == null || !(+v || +v === 0)) ? "" : (+v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -121,18 +124,45 @@ document.addEventListener("focusout", e => {
   if (t.matches("input[type=email]") && t.id && t.closest(".field") && t.id !== "authEmail") { const v = t.value.trim(); fieldErr(t.id, v && !emailOk(v) ? "Enter a full email address, like name@example.com." : ""); }
 });
 
-// ---- status bar for confirmations and Undo: stays until your next tap or until you dismiss it ----
-let toastAt = 0;
+// ---- status bar for confirmations and Undo: stays until your next action or until you dismiss it ----
+// "Next action" = a tap elsewhere, going to another screen, opening or closing a sheet, or scrolling a good distance.
+// It never covers a control: inside a sheet it takes its own row above the sheet's buttons; on a screen the page's
+// bottom padding grows by its height, so the last control can always be scrolled clear of it.
+let toastAt = 0, toastHash = "", toastY = 0, toastSheetY = 0;
 function toast(text, action, opts = {}) {
-  const el = $("toast");
+  const el = $("toast"), m = $("modal");
   el.innerHTML = (opts.ok ? `<span class="ok">${icon("check")}</span>` : "") + `<span class="tx">${esc(text)}</span>` + (action ? `<button class="linkbtn" type="button" id="toastAct">${esc(action.label)}</button>` : "") + `<button class="iconbtn" type="button" id="toastX" aria-label="Dismiss">${icon("close")}</button>`;
-  el.hidden = false; toastAt = Date.now();
-  document.documentElement.style.setProperty("--toast-h", (el.offsetHeight + 12) + "px");
+  el.hidden = false; placeToast(); toastAt = Date.now();
   if (action) $("toastAct").onclick = () => { hideToast(); action.run(); };
   $("toastX").onclick = hideToast;
 }
-function hideToast() { $("toast").hidden = true; $("toast").innerHTML = ""; document.documentElement.style.setProperty("--toast-h", "0px"); }
+function placeToast() {
+  const el = $("toast"), m = $("modal");
+  const inSheet = !$("overlay").hidden && !!m.querySelector(".mbody");
+  el.classList.toggle("insheet", inSheet);
+  if (inSheet) { const foot = m.querySelector(":scope > .modalfoot"); if (foot) m.insertBefore(el, foot); else m.appendChild(el); }
+  else if (el.parentElement !== document.body) document.body.appendChild(el);
+  toastHash = location.hash; toastY = window.scrollY; toastSheetY = inSheet ? m.querySelector(".mbody").scrollTop : 0;
+  document.documentElement.style.setProperty("--toast-h", inSheet ? "0px" : (el.offsetHeight + 12) + "px");
+}
+// a sheet opening or closing is "your next action", so it dismisses the bar, except when the bar was just
+// shown by the same step (Save shows "Work done. Undo" and then closes its sheet): then the bar moves with you
+const toastFresh = () => !$("toast").hidden && Date.now() - toastAt < 1000;
+function hideToast() {
+  const el = $("toast"); el.hidden = true; el.innerHTML = ""; el.classList.remove("insheet");
+  if (el.parentElement !== document.body) document.body.appendChild(el);
+  document.documentElement.style.setProperty("--toast-h", "0px");
+}
 document.addEventListener("click", e => { if ($("toast").hidden || e.target.closest("#toast") || Date.now() - toastAt < 400) return; hideToast(); }, true);
+window.addEventListener("hashchange", () => { if (!$("toast").hidden && location.hash !== toastHash) hideToast(); });
+document.addEventListener("scroll", e => {
+  const el = $("toast"); if (el.hidden) return;
+  const inSheet = el.classList.contains("insheet"); const sc = e.target;
+  if (inSheet ? !(sc.classList && sc.classList.contains("mbody")) : sc !== document) return;
+  const y = inSheet ? sc.scrollTop : window.scrollY;
+  if (Date.now() - toastAt < 700) { if (inSheet) toastSheetY = y; else toastY = y; return; } // the screen settling after a save isn't "you"
+  if (Math.abs(y - (inSheet ? toastSheetY : toastY)) > Math.max(160, innerHeight * .25)) hideToast();
+}, { capture: true, passive: true });
 
 // a button that does slow work shows a spinner and "Saving…" (or its data-busy text) and can't be tapped twice
 async function busy(btn, fn) {
@@ -155,6 +185,7 @@ function trapFocus(box, e) {
 // Sheets: Cancel on the leading edge, the one primary action (filled) on the trailing edge.
 // A view-only sheet gets a single Done on the trailing edge. Swipe down on the top bar or press Esc to close.
 function openModal(html, opts = {}) {
+  const keepToast = toastFresh(); if (keepToast) document.body.appendChild($("toast")); else if (!$("toast").hidden) hideToast();
   if ($("overlay").hidden) modalOpener = document.activeElement;
   const m = $("modal");
   m.style.transform = "";
@@ -174,7 +205,7 @@ function openModal(html, opts = {}) {
   }
   if (!cancel && !trail.children.length) trail.innerHTML = `<button class="btn plain" type="button" data-act="close" style="font-weight:700">Done</button>`;
   { const mb = body; if (!mb.querySelector(FOCUSABLE)) { mb.tabIndex = 0; mb.setAttribute("role", "region"); mb.setAttribute("aria-label", $("mTitle").textContent || "Details"); } }
-  $("overlay").hidden = false; document.body.style.overflow = "hidden"; modalDirty = false; modalOnClose = opts.onClose || null; modalOnDiscard = opts.onDiscard || null; modalGate = null;
+  $("overlay").hidden = false; if (keepToast) placeToast(); document.body.style.overflow = "hidden"; modalDirty = false; modalOnClose = opts.onClose || null; modalOnDiscard = opts.onDiscard || null; modalGate = null;
   body.scrollTop = 0;
   const f = m.querySelector("[autofocus]") || (!coarse && body.querySelector("input:not([type=hidden]):not([type=file]):not([readonly]),select,textarea"));
   setTimeout(() => { const el = f && f.isConnected ? f : (trail.querySelector("button") || lead.querySelector("button")); if (el && !$("overlay").hidden) el.focus(); }, 30);
@@ -202,7 +233,8 @@ async function closeModal(force) {
     if (choice !== "discard") return;
     if (modalOnDiscard) { try { modalOnDiscard(); } catch (e) { /* ignore */ } }
   }
-  $("overlay").hidden = true; $("modal").innerHTML = ""; modalDirty = false; modalGate = null; modalOnDiscard = null; document.body.style.overflow = "";
+  const keepToast = force && toastFresh(); if (keepToast) document.body.appendChild($("toast")); else if (!$("toast").hidden) hideToast();
+  $("overlay").hidden = true; $("modal").innerHTML = ""; if (keepToast) placeToast(); modalDirty = false; modalGate = null; modalOnDiscard = null; document.body.style.overflow = "";
   const cb = modalOnClose; modalOnClose = null; if (cb) cb();
   if (modalOpener && modalOpener.isConnected) { try { modalOpener.focus({ preventScroll: true }); } catch (e) { /* gone */ } } modalOpener = null;
 }
@@ -337,7 +369,9 @@ function setAuthMode(m, keepMsg) {
   $("authForgotWrap").hidden = m !== "signin";
   $("authSwitchRow").hidden = m === "reset";
   if (!keepMsg) { $("authMsg").textContent = ""; $("authMsg").className = "msg"; }
+  fieldErr("authEmail", ""); fieldErr("authPass", "");
 }
+["authEmail", "authPass"].forEach(id => $(id).addEventListener("input", () => { if ($(id).closest(".field").classList.contains("invalid")) fieldErr(id, ""); }));
 $("authShow").addEventListener("click", () => { const p = $("authPass"); const show = p.type === "password"; p.type = show ? "text" : "password"; $("authShow").textContent = show ? "Hide" : "Show"; $("authShow").setAttribute("aria-label", show ? "Hide password" : "Show password"); $("authShow").setAttribute("aria-pressed", show); p.focus(); });
 function showOnly(id) { ["authView", "setupView", "appView", "noShopView", "loadView"].forEach(v => $(v).hidden = v !== id); }
 $("authSwitch").addEventListener("click", e => { e.preventDefault(); setAuthMode(authMode === "signin" ? "signup" : "signin"); });
@@ -346,8 +380,11 @@ $("authForm").addEventListener("submit", async e => {
   e.preventDefault();
   const email = val("authEmail").toLowerCase(), password = $("authPass").value, msg = $("authMsg");
   const err = t => { msg.className = "msg err"; msg.innerHTML = `${icon("exclam")}<span>${esc(t)}</span>`; };
-  if (!email && authMode !== "reset") return err("Enter your email address.");
-  if (authMode !== "reset" && !emailOk(email)) return err("Enter a full email address, like dale@gmail.com.");
+  // field problems show under the field (red border, icon, text), like every other form in the app
+  const ferr = (id, t) => { msg.className = "msg"; msg.textContent = ""; fieldErr(id, t); $(id).focus(); };
+  fieldErr("authEmail", ""); fieldErr("authPass", "");
+  if (!email && authMode !== "reset") return ferr("authEmail", "Enter your email address.");
+  if (authMode !== "reset" && !emailOk(email)) return ferr("authEmail", "Enter a full email address, like dale@gmail.com.");
   if (authMode === "forgot") {
     return busy($("authSubmit"), async () => {
       const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
@@ -355,7 +392,7 @@ $("authForm").addEventListener("submit", async e => {
       okMsg(`<b>Check your email.</b> If ${esc(email)} has an account, a reset link is on its way. Open it on this phone or computer.`);
     });
   }
-  if (password.length < 8) return err(authMode === "signin" ? "Passwords have at least 8 characters. Check what you typed." : "Use at least 8 characters for the password.");
+  if (password.length < 8) return ferr("authPass", authMode === "signin" ? "Passwords have at least 8 characters. Check what you typed." : "Use at least 8 characters for the password.");
   await busy($("authSubmit"), async () => {
     msg.className = "msg"; msg.textContent = "";
     try {
@@ -510,14 +547,17 @@ let uploadPaused = false, uploadProg = null;
 function pendingBar() {
   const bar = $("pendbar"); if (!bar) return;
   const n = queueCache.length, bad = queueCache.filter(i => i.error);
-  if (!n) { bar.hidden = true; return; }
-  bar.hidden = false;
+  const nb = $("netbar"); const netShow = () => { nb.hidden = navigator.onLine || !nb.innerHTML; };
+  if (!n) { bar.hidden = true; netShow(); return; }
+  bar.hidden = false; netShow();
   bar.className = "statusline" + (bad.length ? " bad" : "");
   const jobs = new Set(queueCache.map(i => i.jobId || i.job?.id || i.row?.job_id)).size;
   if (bad.length) bar.innerHTML = `${icon("exclam")}<span>${plural(bad.length, "saved change")} couldn't upload: ${esc(bad[0].error)}</span><button class="linkbtn" type="button" data-act="retry-queue">Try Again</button><button class="linkbtn destructive" type="button" data-act="discard-queue">Delete Changes…</button>`;
   else if (uploadProg && uploadProg.total) bar.innerHTML = `${icon("upload")}<span>Uploading ${Math.min(uploadProg.done + 1, uploadProg.total)} of ${plural(uploadProg.total, "photo")}</span><progress max="${uploadProg.total}" value="${uploadProg.done}" aria-label="Photo upload progress"></progress><button class="linkbtn" type="button" data-act="pause-upload">Cancel</button>`;
   else if (uploadPaused) bar.innerHTML = `${icon("clock")}<span>Upload paused. Changes to ${plural(jobs, "job")} are saved on this device.</span><button class="linkbtn" type="button" data-act="resume-upload">Resume Upload</button>`;
   else if (queueCache.some(i => i.held)) bar.innerHTML = `${icon("clock")}<span>Changes to ${plural(jobs, "job")} are saved on this device. Some are waiting on an earlier change to the same job.</span>`;
+  // offline with saved changes: one bar that says both, instead of an Offline bar plus a Changes Saved bar
+  else if (!navigator.onLine) { nb.hidden = true; bar.innerHTML = `${icon("offline")}<span><b>Offline.</b> Changes to ${plural(jobs, "job")} are saved on this device. They upload when you're back online.</span>`; }
   else bar.innerHTML = `${icon(navigator.onLine ? "upload" : "clock")}<span>Changes to ${plural(jobs, "job")} are saved on this device. ${navigator.onLine ? "Uploading now." : "They upload when you're back online."}</span>`;
 }
 let flushing = false;
@@ -685,6 +725,7 @@ function navBar(view, id) {
   const top = TOP.includes(view);
   $("navTitle").textContent = TITLES[view] || "Today";
   $("navbar").classList.toggle("hastitle-large", LARGE.has(view));
+  $("navbar").classList.toggle("istop", top);
   $("navbar").classList.toggle("scrolled", window.scrollY > 40);
   $("navLead").innerHTML = top ? "" : `<button class="iconbtn backbtn" type="button" data-act="back" aria-label="Back">${icon("back")}</button>`;
   let trail = "";
@@ -705,6 +746,7 @@ function route(keepScroll, fromNav) {
   const views = { home: renderHome, jobs: renderJobs, job: () => renderJob(id), money: renderMoney, customers: renderCustomers, customer: () => renderCustomer(id), liens: renderLiens, lien: () => renderLien(id), settings: renderSettings, help: renderHelp };
   if (view !== "lien") currentLien = null;
   navBar(views[view] ? view : "home", id);
+  $("main").dataset.view = views[view] ? view : "home";
   (views[view] || renderHome)();
   badges();
   document.title = `${TITLES[view] || "Today"} · Dale's Shop`;
@@ -747,7 +789,7 @@ function searchResults(q) {
 }
 function openSearch() {
   openModal(`<h2>Search</h2>
-    <div class="field"><label class="sr" for="sq">Search jobs, customers, cars and plates</label><div class="clearable"><input id="sq" type="search" enterkeyhint="search" placeholder="Search jobs, customers, plates, VINs" autocomplete="off" autofocus data-nodirty role="combobox" aria-expanded="true" aria-controls="sqList" aria-autocomplete="list"><button class="clearx" type="button" id="sqClear" aria-label="Clear search text" hidden>${icon("xcircle")}</button></div></div>
+    <div class="field"><label class="sr" for="sq">Search jobs, customers, cars and plates</label><div class="clearable"><input id="sq" type="search" enterkeyhint="search" placeholder="Name, car, plate or VIN" autocomplete="off" autofocus data-nodirty role="combobox" aria-expanded="true" aria-controls="sqList" aria-autocomplete="list"><button class="clearx" type="button" id="sqClear" aria-label="Clear search text" hidden>${icon("xcircle")}</button></div></div>
     <div id="sqRecent"></div>
     <div id="sqList" class="srows" role="listbox" aria-label="Results"></div>`);
   const drawRecent = () => {
@@ -834,14 +876,14 @@ function renderHome() {
   const summary = [T.length ? plural(T.length, "thing") + (T.length === 1 ? " needs" : " need") + " you" : "Nothing needs you", plural(inShop, "car") + " in the shop"].join(" · ");
   $("main").innerHTML = `
     <div class="pagehead"><h1 class="large">Today</h1><p class="lede">${[K.longFmt ? K.longFmt(K.TODAY) : K.fmt(K.TODAY), ...summary.split(" · ")].map(x => `<span class="nowrap">${esc(x)}</span>`).join(" · ")}</p></div>
-    <div class="quick">
+    ${S.jobs.length ? `<div class="quick">
       <button class="btn primary big" type="button" data-act="new-job">${icon("plus")}Add Job</button>
       <button class="btn big" type="button" data-act="pay-pick">${icon("money")}Add Payment</button>
-    </div>
+    </div>` : ""}
     ${draft ? `<div class="list"><button class="row" type="button" data-act="new-job"><span class="lead">${icon("pencil")}<span><span class="t">Unsaved new job</span><span class="s" style="display:block">${esc([draft.f?.ajName, draft.f?.ajCar].filter(Boolean).join(" · ") || "Started " + new Date(draft.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }))}</span></span></span>${chev("Continue")}</button></div>` : ""}
     <div class="today">
       <section class="group" aria-labelledby="todoH"><h2 class="ghead" id="todoH">Needs You ${T.length ? `<span class="count">${T.length}</span>` : ""}</h2>
-        <div class="todo">${T.length ? T.slice(0, showAllTasks ? T.length : 10).map(taskHtml).join("") : !S.jobs.length ? `<div class="allclear"><div class="ok"><span class="okbig">${icon("check")}</span><span>No jobs yet.</span></div><div class="hint">When a car comes in, add it as a job. Anything you need to do shows up here.</div><button class="btn" type="button" data-act="new-job">${icon("plus")}Add Job</button></div>` : `<div class="allclear"><div class="ok"><span class="okbig">${icon("check")}</span><span>You're all caught up.</span></div><div class="hint">Nothing needs you right now.</div></div>`}</div>
+        <div class="todo">${T.length ? T.slice(0, showAllTasks ? T.length : 10).map(taskHtml).join("") : !S.jobs.length ? `<div class="allclear"><div class="ok"><span class="okbig neutral">${icon("car")}</span><span>No jobs yet.</span></div><div class="hint">When a car comes in, add it as a job. Anything you need to do shows up here.</div><button class="btn primary big" type="button" data-act="new-job">${icon("plus")}Add Job</button></div>` : `<div class="allclear"><div class="ok"><span class="okbig">${icon("check")}</span><span>You're all caught up.</span></div><div class="hint">Nothing needs you right now.</div></div>`}</div>
         ${T.length > 10 ? `<div><button class="btn" type="button" data-act="all-tasks">${showAllTasks ? "Show Top 10" : `Show All ${T.length}`}</button></div>` : ""}</section>
       <div style="display:grid;gap:24px;align-content:start;min-width:0">
         <section class="group" aria-labelledby="glanceH"><h2 class="ghead" id="glanceH">At a Glance</h2>
@@ -892,7 +934,7 @@ function renderJobs() {
   $("main").innerHTML = `
     <div class="pagehead"><h1 class="large">Jobs</h1><p class="lede">${plural(active.length, "open job")}${paid.length ? ` · ${paid.length} paid` : ""}</p></div>
     <div class="quick"><button class="btn primary big addjob" type="button" data-act="new-job">${icon("plus")}Add Job</button></div>
-    ${!S.jobs.length ? `<div class="allclear"><div class="ok"><span class="okbig">${icon("car")}</span><span>No jobs yet.</span></div><div class="hint">Tap Add Job when a car comes in.</div></div>` : `
+    ${!S.jobs.length ? `<div class="allclear"><div class="ok"><span class="okbig neutral">${icon("car")}</span><span>No jobs yet.</span></div><div class="hint">Tap Add Job when a car comes in.</div></div>` : `
     <div class="board cols4">${JOB_GROUPS.map(g => { const list = active.filter(g.f);
       return `<section class="group lane" aria-labelledby="lane-${g.key}"><h2 class="ghead" id="lane-${g.key}">${esc(g.title)} <span class="count">${list.length}</span></h2><p class="gfoot">${esc(g.hint)}</p>
         ${list.length ? jobRows(list) : `<div class="list"><div class="empty">None right now.</div></div>`}</section>`; }).join("")}</div>`}
@@ -901,8 +943,18 @@ function renderJobs() {
   fillPhotos($("main"));
 }
 
+// what happened to the customer link, from data that already exists (link created_at and viewed_at)
+const activeLink = j => S.links.find(l => l.job_id === j.id && l.active);
+const shortDay = x => { const d = new Date(x); if (Number.isNaN(+d)) return ""; return d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) }); };
+function linkStatus(j) {
+  const l = activeLink(j); if (!l) return null;
+  if (l.viewed_at) return { seen: true, text: `Opened by customer ${shortDay(l.viewed_at)}` };
+  return { seen: false, text: `Link made ${shortDay(l.created_at)} · Not opened yet` };
+}
+const linkStatusHtml = j => { const ls = linkStatus(j); return ls ? `<div class="linkstat ${ls.seen ? "seen" : ""}">${icon(ls.seen ? "checkcircle" : "link")}<span>${esc(ls.text)}</span></div>` : ""; };
 function nextJobAction(j) {
-  if (j.status === "estimate") return { title: j.approved_at ? "Approved. Ready to start?" : "Waiting on the customer", label: "Start Work", act: "stage-start", help: j.approved_at ? "Tap Start Work when the car is in the bay and you're starting on it." : "Send the estimate so they can approve it. When you start the work, tap Start Work." };
+  if (j.status === "estimate" && !j.approved_at) { const sent = activeLink(j); return { title: "Waiting on the customer", label: "Send Estimate…", act: "cust-link", busy: "Opening…", second: { label: "Start Work", act: "stage-start" }, help: sent ? "They can approve it from the link. When you start the work, tap Start Work." : "Send the estimate so they can approve it. When you start the work, tap Start Work." }; }
+  if (j.status === "estimate") return { title: "Approved. Ready to start?", label: "Start Work", act: "stage-start", help: "Tap Start Work when the car is in the bay and you're starting on it." };
   if (j.status === "in_progress") return { title: "Work in progress", label: "Mark Work Done…", act: "stage-done", help: "Tap when the repair is finished and the car is ready to go." };
   if (j.status === "done") return { title: "Ready to invoice", label: "Create Invoice…", act: "stage-invoice", help: +j.amount ? `Price so far: ${money(j.amount)}. Check the price, then print, text or email the invoice.` : "Enter the price, then print, text or email the invoice." };
   if (writtenOff(j)) return { title: "Written off", label: "Add Payment…", act: "pay", help: `You closed the lien case without payment, so this ${money(balance(j))} isn't counted in Money Owed. If they pay, add the payment. To try collecting again, open the lien case and tap Reopen Case.` };
@@ -940,7 +992,8 @@ function renderJob(id) {
     ${trackHtml(j)}
     ${j.approved_at && isEst ? `<div class="notice good"><div class="ni">${icon("checkcircle")}<span>${esc(j.approved_name || "The customer")} approved the estimate on ${esc(K.fmt(new Date(j.approved_at)))}.</span></div></div>` : ""}
     ${nx ? `<div class="nextcard ${j.status === "invoiced" && (a ?? 0) >= 30 ? "urgent" : ""}"><p class="eyebrow">Next Step</p><div class="title3">${esc(nx.title)}</div><div class="hint">${esc(nx.help)}</div>
-      <div class="row2"><button class="btn primary big" type="button" data-act="${nx.act}" data-id="${j.id}">${esc(nx.label)}</button></div>
+      ${(isEst && !j.approved_at) || j.status === "invoiced" ? linkStatusHtml(j) : ""}
+      <div class="row2"><button class="btn primary big" type="button" data-act="${nx.act}" data-id="${j.id}" ${nx.busy ? `data-busy="${nx.busy}"` : ""}>${esc(nx.label)}</button>${nx.second ? `<button class="btn big" type="button" data-act="${nx.second.act}" data-id="${j.id}">${esc(nx.second.label)}</button>` : ""}</div>
       ${idx > 0 ? `<div><button class="linkbtn" type="button" data-act="stage-back" data-id="${j.id}">${icon("undo")}Move Back to ${STAGE_LABEL[STAGES[idx - 1].k]}</button></div>` : ""}</div>`
     : `<div class="nextcard good"><p class="eyebrow">${icon("checkcircle")}All Done</p><div class="title3">Paid in full${j.paid_on ? " on " + esc(K.fmt(K.D(j.paid_on))) : ""}</div><div class="hint">Nothing left to do on this job.${anyLien ? " Its lien case is closed. Print the release from the lien case and give it to them." : ""} Marked paid by mistake? Void the payment below.</div></div>`}
     <div class="list" aria-label="Job actions">
@@ -1003,14 +1056,15 @@ function newJob(preCustomerId) {
     <h2>New Job</h2>
     ${draft ? `<div class="notice"><div class="ni">${icon("pencil")}<span>Your unsaved job from ${esc(new Date(draft.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }))} is filled in below.</span></div><div><button class="btn sm" type="button" id="ajFresh">Start Over</button></div></div>` : ""}
     <div class="field"><span class="flabel req" id="ajHereL">Stage</span>
-      <div class="seg" role="radiogroup" aria-labelledby="ajHereL" id="ajHere"><button type="button" role="radio" data-ajstart="estimate" aria-checked="${AJ.start === "estimate"}">Estimate</button><button type="button" role="radio" data-ajstart="in_progress" aria-checked="${AJ.start === "in_progress"}">In Shop</button></div>
-      <div class="hint">Pick In Shop if you're starting the work now.</div></div>
+      <div class="choices two" role="radiogroup" aria-labelledby="ajHereL" id="ajHere">
+        <button type="button" class="choice" role="radio" data-ajstart="estimate" aria-pressed="${AJ.start === "estimate"}" aria-checked="${AJ.start === "estimate"}"><b>Estimate</b><span>Not started. You'll give them a price first.</span></button>
+        <button type="button" class="choice" role="radio" data-ajstart="in_progress" aria-pressed="${AJ.start === "in_progress"}" aria-checked="${AJ.start === "in_progress"}"><b>In Shop</b><span>You're starting the work now.</span></button></div></div>
     <div class="field" id="ajCustField"><label class="req" for="ajName">Customer name</label>
       <input id="ajName" autocomplete="off" autocapitalize="words" enterkeyhint="next" value="${pc ? esc(pc.name) : sv("ajName")}" ${pc ? "readonly" : ""} placeholder="First and last name">
       <div class="sugg" id="ajSugg" hidden></div>
       <div id="ajPicked">${pc ? ajPickedHtml(pc) : ""}</div></div>
     <div class="field" id="ajPhoneField" ${pc ? "hidden" : ""}><label for="ajPhone">Phone <span class="opt">(optional)</span></label><input id="ajPhone" type="tel" inputmode="tel" autocomplete="tel" enterkeyhint="next" value="${sv("ajPhone")}" placeholder="(913) 555-0100"></div>
-    <div class="field"><label class="req" for="ajCar">Car</label><input id="ajCar" placeholder="Year, make and model, like 2014 Ford F-150" autocomplete="off" autocapitalize="words" enterkeyhint="next" value="${sv("ajCar")}"><div class="hint" id="ajCarHint"></div></div>
+    <div class="field"><label class="req" for="ajCar">Car</label><input id="ajCar" placeholder="Like 2014 Ford F-150" autocomplete="off" autocapitalize="words" enterkeyhint="next" value="${sv("ajCar")}"><div class="hint" id="ajCarHint"></div></div>
     <div class="field"><label for="ajWork">Work needed <span class="opt">(optional)</span></label><input id="ajWork" placeholder="Like rear bumper and paint" enterkeyhint="next" value="${sv("ajWork")}">
       <div class="chips" role="group" aria-label="Add common work">${WORK_CHIPS.map(w => `<button type="button" class="chipbtn" data-ajchip="${esc(w)}">${icon("plus")}${esc(w)}</button>`).join("")}</div></div>
     <div class="field"><label for="ajAmt">Price <span class="opt">(optional)</span></label>${moneyInput("ajAmt", draft?.f?.ajAmt ? parseMoney(draft.f.ajAmt) : "")}<div class="hint">Leave it blank if you don't know yet.</div></div>
@@ -1083,7 +1137,11 @@ async function saveNewJob(btn) {
     const d = phone.replace(/\D/g, "").slice(-10);
     const m = S.customers.find(c => c.name.toLowerCase() === nm.toLowerCase() || (d.length === 10 && (c.phone || "").replace(/\D/g, "").endsWith(d)));
     if (m) {
-      const same = await alertBox({ title: `Is this ${m.name}?`, body: `${esc(m.name)}${m.phone ? " (" + esc(m.phone) + ")" : ""} is already a customer.`, buttons: [{ label: `Use ${m.name.split(" ")[0]}`, value: "same", role: "default" }, { label: "Add New Customer", value: "new" }, { label: "Cancel", value: null, role: "cancel" }] });
+      const nameMatch = m.name.toLowerCase() === nm.toLowerCase(); const who = `${esc(m.name)}${m.phone ? " · " + esc(m.phone) : ""}`;
+      const same = nameMatch
+        ? await alertBox({ title: `Is this ${m.name}?`, body: `${who} is already a customer.`, buttons: [{ label: `Use ${m.name.split(" ")[0]}`, value: "same", role: "default" }, { label: "Add New Customer", value: "new" }, { label: "Cancel", value: null, role: "cancel" }] })
+        // only the phone matches: the name you typed wins by default, as a new customer
+        : await alertBox({ title: `This phone number belongs to ${m.name}`, body: `${who} is already a customer. Is ${esc(nm)} someone new, or the same person?`, buttons: [{ label: `Add ${nm.split(" ")[0]} as New`, value: "new", role: "default" }, { label: `Use ${m.name.split(" ")[0]}`, value: "same" }, { label: "Cancel", value: null, role: "cancel" }] });
       if (same === null) return;
       if (same === "same") { AJ.customerId = m.id; if (phone && !m.phone && navigator.onLine) await sb.from("shop_customers").update({ phone: fmtPhone(phone) }).eq("id", m.id); }
     }
@@ -1244,7 +1302,7 @@ async function setStage(j, row, msg, undoRow, undoLabel = "Undo") {
 function stageDone(j) {
   openModal(`<form id="sdForm" novalidate><div style="display:grid;gap:18px"><h2>Mark Work Done</h2><div class="mtitle-sub">${esc(jobName(j))}</div>
     <div class="field"><label class="req" for="sdDate">Finished on</label><input id="sdDate" type="date" max="${todayISO()}" value="${todayISO()}"></div>
-    <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Done</button></div></div></form>`);
+    <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
   gateSave(() => !!val("sdDate"));
   $("sdForm").addEventListener("submit", async e => {
     e.preventDefault(); if (!dateRule("sdDate", { required: true })) return;
@@ -1336,7 +1394,7 @@ function payModal(j) {
   }
   const bal = balance(j); let method = "";
   openModal(`<form id="pfForm" novalidate><div style="display:grid;gap:18px"><h2>Add Payment</h2>
-    <div class="mtitle-sub">${esc(jobName(j))} · <b class="num">${money(bal)}</b> ${deposit ? "left on the price of" : "owed of"} <span class="num">${money(j.amount)}</span>${deposit ? ". A payment now counts as a deposit." : ""}</div>
+    <div class="mtitle-sub">${esc(jobName(j))} · ${deposit ? `<b class="num">${money(bal)}</b> left on the price of <span class="num">${money(j.amount)}</span>. A payment now counts as a deposit.` : `<b class="num">${money(bal)}</b> still owed (total <span class="num">${money(j.amount)}</span>)`}</div>
     <div class="field"><label class="req" for="pfAmt">Amount paid</label>
       <div style="display:flex;gap:12px;flex-wrap:wrap"><div style="flex:1 1 10rem">${moneyInput("pfAmt")}</div><button class="btn" type="button" id="pfAll">Paid in Full · <span class="num">${money(bal)}</span></button></div></div>
     <div class="field"><span class="flabel req" id="pfHowL">Paid with</span><div class="chips" role="radiogroup" aria-labelledby="pfHowL">${Object.entries(METHODS).map(([k, t]) => `<button type="button" class="chipbtn" role="radio" data-method="${k}" aria-checked="false"><span class="ck">${icon("check")}</span>${t}</button>`).join("")}</div><div class="fmsg" id="pfHowMsg" role="alert"></div></div>
@@ -1379,7 +1437,10 @@ async function voidPayment(id, skipConfirm) {
   if (!skipConfirm && !(await confirmBox({ title: `Void ${money(pm.amount)} Payment?`, body: "It stays in the history, crossed out, and the amount goes back to owed.", ok: "Void Payment", danger: true }))) return;
   const { error } = await sb.from("shop_payments").update({ voided: true }).eq("id", id);
   if (error) return toast(friendly(error));
-  await reload(); route(true); toast(skipConfirm ? "Payment undone." : "Payment voided.");
+  await reload(); route(true);
+  if (skipConfirm) return toast("Payment undone.");
+  const vj = jobById(pm.job_id);
+  toast("Payment voided. To enter the right amount, tap Add Payment.", vj && vj.status !== "paid" && balance(vj) > 0 ? { label: "Add Payment…", run: () => payModal(vj) } : null);
 }
 
 // ---- email (Resend via the shop-email function; falls back to the phone's mail app) ----
@@ -1491,6 +1552,7 @@ async function customerLink(j) {
     const { data, error } = await sb.from("shop_job_links").insert({ token, account_id: S.account.id, job_id: j.id }).select().single();
     if (error) { toast(friendly(error)); return; }
     S.links.unshift(data); link = data;
+    route(true); // the job screen underneath now says "Link made …"
   }
   const c = cust(j.customer_id) || {}; const url = linkUrl(link.token); const isEst = j.status === "estimate";
   const msg = `Hi ${(c.name || "").split(" ")[0] || "there"}, this is ${S.account.name}. Here's ${isEst ? "the estimate" : "your invoice"} for your ${vehicleText(j)}: ${url}`;
@@ -1499,8 +1561,8 @@ async function customerLink(j) {
   openModal(`<div style="display:grid;gap:16px"><h2>Send ${word}</h2>
     <div class="hint">${isEst ? "They can see the estimate and photos, and tap Approve." : "They can see the work and what they still owe."} Only people with this link can open it.</div>
     <div class="field"><label for="lnkText">Message</label><textarea class="copybox" id="lnkText">${esc(msg)}</textarea></div>
-    ${link.viewed_at ? `<div class="notice good"><div class="ni">${icon("checkcircle")}<span>They opened it on ${esc(K.fmt(new Date(link.viewed_at)))}.</span></div></div>` : ""}
-    <div class="list"><button class="row danger" type="button" data-act="link-off" data-id="${j.id}"><span class="lead">${icon("link")}<span><span class="t">Turn Off Link…</span><span class="s" style="display:block">The link stops working. You can send a new one anytime.</span></span></span></button></div>
+    ${linkStatusHtml(j)}
+    <div class="linkoff"><button class="linkbtn destructive" type="button" data-act="link-off" data-id="${j.id}">Turn Off Link…</button><span class="hint">The link stops working. You can send a new one anytime.</span></div>
     <div class="modalfoot">
       <button class="btn ${canText || c.email ? "" : "primary"}" type="button" data-act="link-send" data-how="copy" data-id="${j.id}">Copy Message</button>
       ${c.email ? `<button class="btn ${canText ? "" : "primary"}" type="button" data-act="link-send" data-how="email" data-id="${j.id}" data-busy="Sending…">${icon("mail")}Email</button>` : ""}
@@ -1508,7 +1570,7 @@ async function customerLink(j) {
 }
 async function linkSend(how, j, btn) {
   const c = cust(j.customer_id) || {}; const text = $("lnkText").value; modalDirty = false;
-  if (how === "copy") { try { await navigator.clipboard.writeText(text); toast("Message copied. Paste it into a text or email.", null, { ok: true }); } catch { $("lnkText").select(); toast("Message selected. Copy it with Ctrl+C or Command-C."); } }
+  if (how === "copy") { try { await navigator.clipboard.writeText(text); toast("Message copied. Paste it into a text or email.", null, { ok: true }); } catch { $("lnkText").select(); toast((coarse ? "Message selected. Tap Copy in the menu that appears." : "Message selected. Copy it with Ctrl+C or Command-C.")); } }
   if (how === "sms") location.href = `sms:${(c.phone || "").replace(/[^\d+]/g, "")}?&body=${encodeURIComponent(text)}`;
   if (how === "email") await busy(btn, () => emailOrMailto(c.email, `${j.status === "estimate" ? "Your estimate" : "Your invoice"} from ${S.account.name}`, text));
 }
@@ -1581,7 +1643,7 @@ async function remSend(how, j, btn) {
   if (how === "copy") {
     let copied = true; try { await navigator.clipboard.writeText(text); } catch { copied = false; $("remText").select(); }
     askedReminder = j.id;
-    toast(copied ? "Message copied. Paste it into a text or email." : "Message selected. Copy it with Ctrl+C or Command-C.", { label: "Log as Sent", run: async () => { askedReminder = null; if (await markReminded(j)) { route(true); toast("Reminder logged for today.", null, { ok: true }); } } });
+    toast(copied ? "Message copied. Paste it into a text or email." : (coarse ? "Message selected. Tap Copy in the menu that appears." : "Message selected. Copy it with Ctrl+C or Command-C."), { label: "Log as Sent", run: async () => { askedReminder = null; if (await markReminded(j)) { route(true); toast("Reminder logged for today.", null, { ok: true }); } } });
     return;
   }
   if (how === "email") { const sent = await busy(btn, () => emailOrMailto(c.email, "Balance due: " + S.account.name, text)); if (sent) { await markReminded(j); await closeModal(true); route(true); return; } }
@@ -1614,7 +1676,7 @@ function renderMoney() {
     ${total ? `<div class="aging" role="group" aria-label="Show invoices by age">${sums.map(b => `<button class="bucket ${b.key} ${b.n ? "" : "empty0"}" type="button" data-bucket="${arBucket === b.key ? "all" : b.key}" aria-pressed="${arBucket === b.key}" ${b.n ? "" : 'aria-disabled="true"'}><span class="ck">${icon("check")}</span><div class="k"><span class="sw" style="background:${b.color}"></span>${b.label}</div><div class="n num">${money(b.amt)}</div><div class="c">${plural(b.n, "invoice")}</div></button>`).join("")}</div>` : ""}
     <section class="group" aria-labelledby="owedH"><h2 class="ghead" id="owedH">${arBucket === "all" ? "Who Owes" : `${esc(BUCKETS.find(b => b.key === arBucket).label)} <span class="count">${shown.length}</span>`}${arBucket !== "all" ? ` <button class="linkbtn" type="button" data-bucket="all">Show All ${open.length}</button>` : ""}</h2>
     <div class="list">${shown.length ? shown.map(({ j, age, bal }) => { const c = cust(j.customer_id); const lien = openLien(j.id);
-      return `<div class="row" data-href="job/${j.id}"><div style="min-width:0"><a class="t jname" href="#job/${j.id}">${esc(c?.name || "No customer")}</a>
+      return `<div class="row owerow" data-href="job/${j.id}"><div style="min-width:0"><a class="t jname" href="#job/${j.id}">${esc(c?.name || "No customer")}</a><div class="owe-amt num">${money(bal)}</div>
         <div class="s">${esc(vehicleText(j))} · ${plural(age, "day")}${+j.amount_paid ? ` · paid ${money(j.amount_paid)} of ${money(j.amount)}` : ""}${j.last_reminded_on ? ` · reminded ${daysSince(j.last_reminded_on) === 0 ? "today" : plural(daysSince(j.last_reminded_on), "day") + " ago"}` : ""}</div>
         ${lien ? `<div style="margin-top:4px"><span class="chip over">${icon("doc")}Lien case open</span></div>` : ""}</div>
         ${chev(`<span class="v strong num">${money(bal)}</span>`)}
@@ -1642,7 +1704,7 @@ function renderCustomers() {
     <div class="pagehead"><h1 class="large">Customers</h1>${S.customers.length ? `<p class="lede">${plural(S.customers.length, "customer")}. To find one, tap the magnifying glass.</p>` : ""}</div>
     <div class="quick"><button class="btn primary big" data-act="new-customer" type="button">${icon("plus")}Add Customer</button></div>
     ${S.customers.length ? `<div class="list">${S.customers.map(row).join("")}</div>`
-    : `<div class="allclear"><div class="ok"><span class="okbig">${icon("people")}</span><span>No customers yet.</span></div><div class="hint">Customers are added for you when you add a job.</div></div>`}`;
+    : `<div class="allclear"><div class="ok"><span class="okbig neutral">${icon("people")}</span><span>No customers yet.</span></div><div class="hint">Customers are added for you when you add a job.</div></div>`}`;
 }
 function renderCustomer(id) {
   const c = cust(id);
@@ -1758,13 +1820,13 @@ async function startLien(j) {
   let track = j.kind === "property" ? (ind === "subcontractor" ? "sub" : "gc") : (ind === "towing" ? "tow" : "repair");
   const opts = j.kind === "property" ? ["gc", "sub"] : ["repair", "tow"];
   openModal(`<form id="lnForm" novalidate><div style="display:grid;gap:18px"><h2>Start Lien Case</h2><div class="mtitle-sub">${esc(jobName(j))} · ${money(balance(j))} owed</div>
-    <div class="field"><span class="flabel" id="lnTrackL">Which fits?</span><div class="choices" role="radiogroup" aria-labelledby="lnTrackL">${opts.map(k => `<button type="button" class="choice" role="radio" data-track="${k}" aria-pressed="${k === track}" aria-checked="${k === track}"><b>${esc(K.TRACKS[k].label)}</b><span>${esc(K.TRACKS[k].blurb)}</span></button>`).join("")}</div></div>
+    <div class="field"><span class="flabel" id="lnTrackL">Which fits?</span><div class="choices" role="radiogroup" aria-labelledby="lnTrackL">${opts.map(k => `<button type="button" class="choice" role="radio" data-track="${k}" aria-pressed="${k === track}" aria-checked="${k === track}"><b>${esc(titleCase(K.TRACKS[k].label))}</b><span>${esc(K.TRACKS[k].blurb)}</span></button>`).join("")}</div></div>
     ${j.kind === "property" ? "" : `<div class="field"><span class="flabel req" id="lnHaveL">Where is the vehicle?</span>
       <div class="seg" role="radiogroup" aria-labelledby="lnHaveL" id="lnHave"><button type="button" role="radio" data-have="1" aria-checked="false">At the Shop</button><button type="button" role="radio" data-have="0" aria-checked="false">Given Back</button></div>
       <div class="hint">This decides which Kansas steps apply.</div></div>
       <div class="field" id="lnRelF" hidden><label class="req" for="lnRel">Date you gave it back</label><input id="lnRel" type="date" max="${todayISO()}" min="${esc(j.completed_on || "")}"></div>`}
     <div class="hint">Everything known from the job and customer is filled in for you. The lien case then walks you through one step at a time.</div>
-    <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Start</button></div></div></form>`);
+    <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
   $("modal").querySelectorAll("[data-track]").forEach(b => b.addEventListener("click", () => { track = b.dataset.track; $("modal").querySelectorAll("[data-track]").forEach(x => { x.setAttribute("aria-pressed", x === b); x.setAttribute("aria-checked", x === b); }); }));
   let have = null;
   $("modal").querySelectorAll("[data-have]").forEach(b => b.addEventListener("click", () => { have = b.dataset.have === "1"; fieldErr("lnHave", ""); $("modal").querySelectorAll("[data-have]").forEach(x => x.setAttribute("aria-checked", x === b)); $("lnRelF").hidden = have; }));
@@ -1820,7 +1882,7 @@ function renderLien(id) {
         ${n.key === "notice" && !closed ? `<div class="grid">${lfield(c, "dates.saleDate", "Sale date (prints on the letter)", { suffix: "-n", type: "date", min: K.iso(earliestSale(c, todayISO()) || K.TODAY), nomax: true })}${lfield(c, "saleTime", "Sale time", { suffix: "-n", type: "time" })}</div>
         <div class="hint">If you mail the notice today, the earliest legal sale date is <b>${esc(K.fmt(earliestSale(c, todayISO()) || K.TODAY))}</b>.</div>` : ""}
         ${ui.doc && miss.length ? `<div class="notice bad"><div class="ni">${icon("exclam")}<b>Fill these in before sending letters:</b></div><div class="grid">${miss.map(m => lfield(c, m.path, m.label)).join("")}</div></div>` : ""}
-        <div class="row2">${ui.doc ? `<button class="btn" type="button" data-act="print-doc" data-doc="${ui.doc}">${icon("print")}Print ${esc(docLabel(ui.doc).replace(/ \(.*\)$/, ""))}</button>` : ""}
+        <div class="row2">${ui.doc ? `<button class="btn" type="button" data-act="print-doc" data-doc="${ui.doc}">${icon("print")}Print ${esc(titleCase(docLabel(ui.doc).replace(/ \(.*\)$/, "")))}</button>` : ""}
           <button class="btn primary big" type="button" data-act="step-done" data-step="${n.key}">${esc(ui.label)}</button>
           ${ui.skip ? `<button class="btn" type="button" data-act="step-skip" data-step="${n.key}">${esc(ui.skip)}</button>` : ""}</div></div>`
     : `<div class="nextcard good"><div class="title3">Every step is done</div><div class="hint">When the money comes in, add the payment on the job and this case closes on its own. If you're giving up on it, close it below.</div></div>`}
@@ -1872,7 +1934,7 @@ function renderDocs() {
   const c = lienData(currentLien); const docs = K.docsFor(c);
   if (!docs.some(d => d.key === currentDoc)) currentDoc = (currentLien.status !== "open" ? "release" : null) || docs[0].key;
   if (!docs.some(d => d.key === currentDoc)) currentDoc = docs[0].key;
-  $("docs").innerHTML = docs.map(d => `<button class="chipbtn docbtn" type="button" role="radio" data-doc="${d.key}" aria-checked="${d.key === currentDoc}"><span class="ck">${icon("check")}</span>${esc(d.label)}</button>`).join("");
+  $("docs").innerHTML = docs.map(d => `<button class="chipbtn docbtn" type="button" role="radio" data-doc="${d.key}" aria-checked="${d.key === currentDoc}"><span class="ck">${icon("check")}</span>${esc(titleCase(d.label))}</button>`).join("");
   const text = K.renderDoc(c, currentDoc);
   $("sheet").innerHTML = esc(text).replace(/⟦(.*?)⟧/g, '<span class="ph">[$1]</span>');
   const n = (text.match(/⟦/g) || []).length;
@@ -2056,7 +2118,7 @@ function renderSettings() {
           <div class="list">
             <div class="row"><span class="lead">${icon("person")}<span class="member"><span class="memail">Shop owner${S.isDale ? ` · <span class="selectable">${esc(S.user.email)}</span> (you)` : ""}</span></span></span></div>
             ${S.members.filter(m => m.active).map(m => `<div class="row"><span class="lead">${icon("person")}<span class="member"><span class="memail selectable">${esc(m.email || "Team member")}${m.user_id === S.user.id ? " (you)" : ""}</span>${m.co_owner ? `<span><span class="chip done">Co-owner</span></span>` : ""}</span></span>
-              ${S.isOwner && m.user_id !== S.user.id ? `<div class="acts"><button class="btn sm" type="button" data-act="toggle-coowner" data-id="${m.user_id}">${m.co_owner ? "Remove Co‑owner…" : "Make Co‑owner…"}</button><button class="btn sm destructive" type="button" data-act="rm-member" data-id="${m.user_id}">Remove…</button></div>` : ""}</div>`).join("")}
+              ${S.isOwner && m.user_id !== S.user.id ? `<div class="acts"><button class="btn sm" type="button" data-act="toggle-coowner" data-id="${m.user_id}">${m.co_owner ? "Make Regular Member…" : "Make Co‑owner…"}</button><button class="btn sm destructive" type="button" data-act="rm-member" data-id="${m.user_id}">Remove from Shop…</button></div>` : ""}</div>`).join("")}
             ${S.invites.filter(i => i.active).map(i => `<div class="row"><span class="lead">${icon("clock")}<span class="member"><span class="memail selectable">${esc(i.email)}</span><span class="small">Invited. Hasn't signed in yet.</span></span></span>${S.isOwner ? `<div class="acts"><button class="btn sm destructive" type="button" data-act="rm-invite" data-id="${esc(i.email)}">Cancel Invite</button></div>` : ""}</div>`).join("")}
             ${S.isOwner ? r("team", "Add Team Member…", "", "add-member", "", "") : ""}
           </div>
@@ -2101,7 +2163,7 @@ function memberModal() {
   openModal(`<form id="invForm" novalidate><div style="display:grid;gap:18px"><h2>Add Team Member</h2>
     <div class="field"><label class="req" for="invEmail">Their email</label><input id="invEmail" type="email" inputmode="email" autocapitalize="off" autocomplete="off" placeholder="name@gmail.com"></div>
     <div class="hint">Then tell them: open daleskc.com/portal, tap Create Account, use this same email, then tap the link in the email they get.</div>
-    <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Add</button></div></div></form>`);
+    <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
   gateSave(() => !!val("invEmail"));
   $("invForm").addEventListener("submit", async e => {
     e.preventDefault(); const em = val("invEmail").toLowerCase();
@@ -2150,7 +2212,7 @@ document.addEventListener("click", async e => {
     if (t.dataset.ajpick) return ajPick(t.dataset.ajpick);
     if (t.dataset.ajrm) { AJ.photos.splice(+t.dataset.ajrm, 1); ajThumbs(); return; }
     if (t.dataset.ajchip) { const el = $("ajWork"); el.value = el.value ? el.value + ", " + t.dataset.ajchip.toLowerCase() : t.dataset.ajchip; modalDirty = true; saveDraft(); return; }
-    if (t.dataset.ajstart) { AJ.start = t.dataset.ajstart; fieldErr("ajHere", ""); modalDirty = true; $("modal").querySelectorAll("[data-ajstart]").forEach(b => b.setAttribute("aria-checked", b === t)); saveDraft(); return; }
+    if (t.dataset.ajstart) { AJ.start = t.dataset.ajstart; fieldErr("ajHere", ""); modalDirty = true; $("modal").querySelectorAll("[data-ajstart]").forEach(b => { b.setAttribute("aria-checked", b === t); b.setAttribute("aria-pressed", b === t); }); saveDraft(); return; }
   }
   if (t.dataset.viewphoto) { const p = S.photos.find(x => x.id === t.dataset.viewphoto); if (p) viewPhoto(p); return; }
   const act = t.dataset.act; if (!act) return;
@@ -2209,7 +2271,7 @@ document.addEventListener("click", async e => {
     case "step-undo": return stepUndo(t.dataset.step);
     case "step-skip": return stepSkip(t.dataset.step);
     case "print-doc": return printDoc(t.dataset.doc);
-    case "copy-doc": { const text = K.renderDoc(lienData(currentLien), currentDoc).replace(/⟦(.*?)⟧/g, "[$1]"); try { await navigator.clipboard.writeText(text); toast("Letter copied.", null, { ok: true }); } catch { const r = document.createRange(); r.selectNodeContents($("sheet")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast("Letter selected. Copy it with Ctrl+C or Command-C."); } return; }
+    case "copy-doc": { const text = K.renderDoc(lienData(currentLien), currentDoc).replace(/⟦(.*?)⟧/g, "[$1]"); try { await navigator.clipboard.writeText(text); toast("Letter copied.", null, { ok: true }); } catch { const r = document.createRange(); r.selectNodeContents($("sheet")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast((coarse ? "Letter selected. Tap Copy in the menu that appears." : "Letter selected. Copy it with Ctrl+C or Command-C.")); } return; }
     case "retry-save": return saveLienSoon(0);
     case "fill-blanks": { const d = $("factsPanel"); if (!d) return; d.open = true; const empty = [...d.querySelectorAll("input[data-path]:not([type=checkbox]),textarea[data-path]")].find(i => !i.value.trim()); d.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); if (empty) setTimeout(() => empty.focus({ preventScroll: true }), 350); return; }
     case "close-lien": return closeLienCase();
@@ -2219,8 +2281,8 @@ document.addEventListener("click", async e => {
     case "edit-help": return S.isOwner && helpModal();
     case "add-member": return S.isOwner && memberModal();
     case "change-pw": return passwordModal();
-    case "rm-member": { const m = S.members.find(x => x.user_id === id); if (!(await confirmBox({ title: "Remove From the Team?", body: `${esc(m?.email || "They")} won't be able to sign in to the shop portal anymore.`, ok: "Remove", danger: true }))) return; const { error } = await sb.from("shop_members").update({ active: false }).eq("account_id", S.account.id).eq("user_id", id); if (error) return toast(friendly(error)); await reload(); route(true); return toast("Removed from the team."); }
-    case "toggle-coowner": { const m = S.members.find(x => x.user_id === id); if (!m) return; if (!(await confirmBox({ title: m.co_owner ? "Remove Co-owner?" : "Make Co-owner?", body: m.co_owner ? "They keep using the portal but can't change shop info or the team." : "They'll be able to change shop info and add or remove team members.", ok: m.co_owner ? "Remove Co-owner" : "Make Co-owner" }))) return; const { error } = await sb.from("shop_members").update({ co_owner: !m.co_owner }).eq("account_id", S.account.id).eq("user_id", id); if (error) return toast(friendly(error)); await reload(); route(true); return; }
+    case "rm-member": { const m = S.members.find(x => x.user_id === id); if (!(await confirmBox({ title: "Remove from Shop?", body: `${esc(m?.email || "They")} won't be able to sign in to the shop portal anymore.`, ok: "Remove from Shop", danger: true }))) return; const { error } = await sb.from("shop_members").update({ active: false }).eq("account_id", S.account.id).eq("user_id", id); if (error) return toast(friendly(error)); await reload(); route(true); return toast("Removed from the shop."); }
+    case "toggle-coowner": { const m = S.members.find(x => x.user_id === id); if (!m) return; if (!(await confirmBox({ title: m.co_owner ? "Make Regular Member?" : "Make Co-owner?", body: m.co_owner ? "They keep using the portal but can't change shop info or the team." : "They'll be able to change shop info and add or remove team members.", ok: m.co_owner ? "Make Regular Member" : "Make Co-owner" }))) return; const { error } = await sb.from("shop_members").update({ co_owner: !m.co_owner }).eq("account_id", S.account.id).eq("user_id", id); if (error) return toast(friendly(error)); await reload(); route(true); return; }
     case "rm-invite": { const { error } = await sb.from("shop_invites").update({ active: false }).eq("account_id", S.account.id).eq("email", id); if (error) return toast(friendly(error)); await reload(); route(true); return toast("Invite canceled."); }
     case "sign-out": {
       await mergePending(); const n = queueCache.length;
@@ -2296,6 +2358,25 @@ function keepTokens(root) {
     if (last < tx.length) frag.appendChild(document.createTextNode(tx.slice(last)));
     n.replaceWith(frag);
   });
+  // every label inside a flex button becomes ONE inline span, so its words and tokens are a single flex item
+  // (separate flex items lose the spaces between them: "Approve$420.00repair")
+  if (root.nodeType === 1) { if (root.matches(LABEL_HOST)) oneLabel(root); root.querySelectorAll(LABEL_HOST).forEach(oneLabel); }
+  else if (root.parentElement) { const h = root.parentElement.closest(LABEL_HOST); if (h) oneLabel(h); }
+  nodes.forEach(n => { const h = n.parentElement && n.parentElement.closest(LABEL_HOST); if (h) oneLabel(h); });
+}
+const LABEL_HOST = ".btn,.linkbtn,.chipbtn,.iconbtn,.searchbtn,.seg button,.asheet button,.alert .abtns button";
+const LABEL_INLINE = n => n.nodeType === 3 || (n.nodeType === 1 && (n.matches("span.tok,b,strong,em,i,wbr,small") || n.tagName === "BR"));
+function oneLabel(host) {
+  if (!host.isConnected && !host.parentNode) return;
+  const kids = [...host.childNodes]; let run = [];
+  const flush = () => {
+    const real = run.filter(n => n.nodeType === 1 || n.nodeValue.trim());
+    if (real.length > 1 || (real.length === 1 && real[0].nodeType === 1 && run.some(n => n.nodeType === 3 && n.nodeValue.trim()))) {
+      const sp = document.createElement("span"); sp.className = "bl"; run[0].before(sp); run.forEach(n => sp.appendChild(n));
+    }
+    run = [];
+  };
+  kids.forEach(n => { if (LABEL_INLINE(n)) run.push(n); else flush(); }); flush();
 }
 new MutationObserver(ms => ms.forEach(m => { if (m.type === "characterData") keepTokens(m.target); else m.addedNodes.forEach(keepTokens); })).observe(document.body, { childList: true, subtree: true, characterData: true });
 keepTokens(document.body);

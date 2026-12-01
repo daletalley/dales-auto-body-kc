@@ -11,49 +11,69 @@
 <link rel="preload" as="font" type="font/woff2" href="fonts/work-sans.woff2" crossorigin>
 <link rel="stylesheet" href="fonts/fonts.css">
 <style>
-:root { --panel: #13283f; --act: #C93A00; --act-hover: #DE4300; --amber: #e8bf57; --cream: #f5eee2; --stone: #d8cabc; --muted: #a9b6c8; --line: rgba(255,255,255,.12); --good: #5fd39a; color-scheme: dark; }
+:root {
+  /* light appearance: cream page, white cards, darkened rust with white text */
+  --page: #f5eee2; --page-2: #f5eee2; --panel: #ffffff; --text: #0d1c2a; --muted: #4a5866; --label: #4a5866; --line: rgba(13,28,42,.14);
+  --act: #C83802; --act-hover: #A93002; --on-act: #ffffff; --link: #C83802; --focus: #0F4C8A; --brand: #0f2740; --eyebrow: #8a5a00;
+  --field-bg: #ffffff; --field-line: #7d8590; --line-btn: rgba(13,28,42,.45); --ok-bg: rgba(20,108,60,.10); --ok-line: rgba(20,108,60,.55); --err: #D70015;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0d1c2a; --page-2: #0f2134; --panel: #13283f; --text: #f5eee2; --muted: #a9b6c8; --label: #d8cabc; --line: rgba(255,255,255,.12);
+    --act: #C93A00; --act-hover: #DE4300; --on-act: #ffffff; --link: #e8bf57; --focus: #e8bf57; --brand: #f5eee2; --eyebrow: #e8bf57;
+    --field-bg: rgba(0,0,0,.2); --field-line: rgba(255,255,255,.28); --line-btn: rgba(255,255,255,.35); --ok-bg: rgba(95,211,154,.14); --ok-line: rgba(95,211,154,.6); --err: #ff8a70;
+  }
+}
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { background: #0f2134; font-size: 100%; -webkit-text-size-adjust: 100%; }
+html { background: var(--page-2); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+@supports (font:-apple-system-body) { html { font: -apple-system-body; } }
 @media (min-width: 1600px) { html { font-size: clamp(18px, calc(.5vw + 8px), 30px); } }
-body { margin: 0; font-family: "Work Sans", system-ui, sans-serif; background: linear-gradient(180deg, #0d1c2a, #0f2134) fixed; color: var(--cream); line-height: 1.55; font-size: 1.0625rem; min-height: 100vh; }
-:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; border-radius: 6px; }
+body { margin: 0; font-family: "Work Sans", system-ui, sans-serif; background: linear-gradient(180deg, var(--page), var(--page-2)) fixed; color: var(--text); line-height: 1.55; font-size: 1.0625rem; min-height: 100vh; overflow-wrap: break-word; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
 .wrap { max-width: 40rem; margin: 0 auto; padding: 24px max(16px, env(safe-area-inset-right, 0px)) 48px max(16px, env(safe-area-inset-left, 0px)); display: grid; gap: 18px; }
-.brand .name { font-family: "Bebas Neue", Impact, sans-serif; font-size: 2rem; letter-spacing: .12em; line-height: 1; }
-.brand .sub { font-size: .72rem; letter-spacing: .2em; text-transform: uppercase; color: var(--amber); font-weight: 700; }
-h1 { font-family: "Bebas Neue", Impact, sans-serif; font-weight: 400; font-size: clamp(2.2rem, 8vw, 3rem); letter-spacing: .03em; margin: 0; line-height: 1; }
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: grid; gap: 10px; }
+.brand { min-width: 0; }
+.brand .name { font-family: "Bebas Neue", Impact, sans-serif; font-size: 2rem; letter-spacing: .08em; line-height: 1.05; color: var(--brand); overflow-wrap: anywhere; }
+.brand .sub { font-size: .75rem; letter-spacing: .14em; text-transform: uppercase; color: var(--eyebrow); font-weight: 700; }
+h1 { font-family: "Bebas Neue", Impact, sans-serif; font-weight: 400; font-size: clamp(2.2rem, 8vw, 3rem); letter-spacing: .03em; margin: 0; line-height: 1; overflow-wrap: anywhere; }
+.wrap > * { min-width: 0; }
+.card { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 16px; min-width: 0; padding: 18px; display: grid; gap: 10px; }
 .card h2 { font-size: 1.1rem; margin: 0; }
 .row { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
 .row:first-child, .row[hidden] + .row { border-top: 0; padding-top: 0; }
 .k { color: var(--muted); flex: none; }
+.row > .v { min-width: 0; }
 .v { text-align: right; font-weight: 600; overflow-wrap: anywhere; }
 .nw { white-space: nowrap; }
 h1, h2 { text-wrap: balance; } body { text-wrap: pretty; }
-@media (max-width: 520px) { .row { flex-direction: column; gap: 2px; } .v { text-align: left; } .k { font-size: .875rem; } }
-.total { font-family: "Bebas Neue", Impact, sans-serif; font-size: 2.75rem; line-height: 1; font-variant-numeric: tabular-nums; }
+@media (max-width: 520px) { .row { flex-direction: column; gap: 2px; } .v { text-align: left; } .k { font-size: 1rem; } }
+.total { font-family: "Bebas Neue", Impact, sans-serif; font-size: 2.75rem; line-height: 1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 8px; }
 @media (max-width: 520px) { .photos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.jump { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
-@media print { body { background: #fff; color: #111; } .card { background: #fff; border-color: #ccc; color: #111; } .k, .small { color: #333 !important; } .btn, #photoCard, .noprint { display: none !important; } .brand .sub { color: #8a5a00; } }
-.photos a { display: block; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: #000; }
+.jump { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 700; color: var(--link); }
+@media print { body { background: #fff; color: #111; } .card { background: #fff; border-color: #ccc; color: #111; } .k, .small { color: #333 !important; } .btn, #photoCard, .noprint { display: none !important; } .brand .name { color: #0f2740; } .brand .sub { color: #8a5a00; } }
+.photos a { display: block; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: #000; min-height: 2.75rem; }
 .photos img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
-label { font-size: .875rem; color: var(--stone); font-weight: 600; }
-input { width: 100%; min-height: 50px; border: 1.5px solid rgba(255,255,255,.28); background: rgba(0,0,0,.2); color: var(--cream); border-radius: 10px; padding: 12px; font: inherit; }
-input:focus { border-color: var(--amber); outline: none; box-shadow: 0 0 0 3px rgba(232,191,87,.25); }
-.btn { display: inline-flex; justify-content: center; align-items: center; text-align: center; text-wrap: balance; width: 100%; min-height: 52px; border: 0; border-radius: 999px; padding: 14px 20px; font: inherit; font-weight: 700; font-size: 1.0625rem; cursor: pointer; text-decoration: none; }
-.btn.primary { background: var(--act); color: #fff; }
+label { font-size: 1rem; color: var(--label); font-weight: 600; }
+input { width: 100%; min-width: 0; min-height: 3.125rem; border: 1.5px solid var(--field-line); background: var(--field-bg); color: var(--text); border-radius: 10px; padding: 12px; font: inherit; }
+input:focus { border-color: var(--focus); outline: 2px solid var(--focus); outline-offset: 0; }
+.btn { display: inline-flex; justify-content: center; align-items: center; text-align: center; text-wrap: balance; width: 100%; max-width: 100%; min-height: 3.25rem; border: 0; border-radius: 999px; padding: 14px 20px; font: inherit; font-weight: 700; font-size: 1.0625rem; line-height: 1.25; cursor: pointer; text-decoration: none; }
+.btn > span { min-width: 0; }
+.btn:active { opacity: .8; }
+.btn.primary { background: var(--act); color: var(--on-act); }
 .btn.primary:hover { background: var(--act-hover); }
-.btn.line { background: transparent; color: var(--cream); border: 1.5px solid rgba(255,255,255,.35); }
+.btn.line { background: transparent; color: var(--text); border: 1.5px solid var(--line-btn); }
 .btn:disabled { opacity: .6; }
-.ok { background: rgba(95,211,154,.14); border-color: rgba(95,211,154,.6); }
+.ok { background: var(--ok-bg); border-color: var(--ok-line); }
 .ok b { font-size: 1.15rem; }
-.err { color: #ff8a70; font-size: .9rem; }
+.err { color: var(--err); font-size: 1rem; font-weight: 600; }
 .err:empty { display: none; }
 .printonly { display: none; }
 @media print { .printonly { display: block; } }
-.small { font-size: .875rem; color: var(--muted); }
-a { color: var(--amber); }
+.small { font-size: 1rem; color: var(--muted); }
+.terms { font-size: 1.0625rem; color: var(--text); }
+a { color: var(--link); }
 </style>
 </head>
 <body>
@@ -62,8 +82,8 @@ a { color: var(--amber); }
   <div id="loading" class="card" role="status">Loading…</div>
   <div id="problem" class="card" hidden>
     <b id="problemText"></b>
-    <div class="small">Call or text the shop and we'll send you a new link.</div>
-    <a class="btn line" href="tel:+19133716654">Call&nbsp;<span class="nw">(913) 371-6654</span></a>
+    <div class="small">Call the shop for a new link.</div>
+    <a class="btn line" href="tel:+19133716654"><span>Call <span class="nw">(913) 371-6654</span></span></a>
   </div>
   <div id="content" hidden>
     <div style="display:grid;gap:18px">
@@ -77,17 +97,17 @@ a { color: var(--amber); }
         <div class="row" id="claimRow"><span class="k">Insurance</span><span class="v" id="claim"></span></div>
         <div class="row" id="notesRow"><span class="k">Notes</span><span class="v" id="notes"></span></div>
       </div>
-      <div class="card"><div class="k" id="totalLabel">Estimate total</div><div class="total" id="total"></div><div class="small" id="totalNote"></div><a class="jump" id="jump" href="#approveCard" hidden>Ready? Jump to Approve ↓</a><button class="btn line" id="printRc" type="button" hidden>Save or Print Receipt</button><div class="small" id="payHow" hidden>Pay at the shop with cash, card or check, Monday to Friday 10am–6pm, or call to pay by card.</div></div>
+      <div class="card"><div class="k" id="totalLabel">Estimate total</div><div class="total" id="total"></div><div class="small" id="totalNote"></div><a class="jump" id="jump" href="#approveCard" hidden>Ready? Jump to Approve ↓</a><button class="btn line" id="printRc" type="button" hidden><span>Save or Print Receipt</span></button><div class="small" id="payHow" hidden>Pay at the shop with cash, card or check, Monday to Friday 10am–6pm, or call to pay by card.</div></div>
       <div class="card" id="photoCard" hidden><h2>Estimate pages and photos</h2><div class="small">Tap a photo to see it full size.</div><div class="photos" id="photos"></div></div>
       <form class="card" id="approveCard" hidden novalidate>
         <h2>Ready to go ahead?</h2>
-        <div class="small">Tapping Approve tells Dale's Auto Body to do this work at this price. If we find hidden damage once we start, we'll call you before doing anything extra. You pay when the work is done.</div>
+        <div class="terms">Tapping Approve tells Dale's Auto Body to do this work at this price. If we find hidden damage once we start, we'll call you before doing anything extra. You pay when the work is done.</div>
         <label for="nm">Your full name</label><input id="nm" autocomplete="name" autocapitalize="words" enterkeyhint="done">
-        <button class="btn primary" id="approve" type="submit">Approve this estimate</button>
+        <button class="btn primary" id="approve" type="submit"><span>Approve This Estimate</span></button>
         <div class="err" id="err" role="alert"></div>
       </form>
       <div class="card" id="noPrice" hidden><b>Price coming soon</b><div class="small">We'll send you the price before any work starts. Questions? Call us below.</div></div>
-      <div class="card"><h2>Questions?</h2><div id="contact" class="small"></div><div id="contactPhone" class="small printonly"></div><a class="btn line" id="call" href="tel:+19133716654">Call (913) 371-6654</a></div>
+      <div class="card"><h2>Questions?</h2><div id="contact" class="small"></div><div id="contactPhone" class="small printonly"></div><a class="btn line" id="call" href="tel:+19133716654"><span>Call (913) 371-6654</span></a></div>
     </div>
   </div>
   <div class="small noprint">This link is private to you.</div>
@@ -117,7 +137,7 @@ a { color: var(--amber); }
     $("shopName").textContent = shop.toUpperCase();
     const isEst = j.status === "estimate";
     $("hello").textContent = d.customer && d.customer.first ? `Hi ${d.customer.first},` : "";
-    const heading = isEst ? (j.approved_at ? "Approved. Thank you!" : "Your estimate") : j.status === "paid" ? "Paid in full" : j.status === "invoiced" ? "Your bill" : "Your repair";
+    const heading = isEst ? (j.approved_at ? "Approved. Thank you!" : "Your estimate") : j.status === "paid" ? "Paid in full" : j.status === "invoiced" ? "Your Invoice" : "Your repair";
     $("heading").textContent = heading; document.title = `${heading} | ${shop}`;
     $("car").textContent = j.car || "—";
     $("vinRow").hidden = !j.vin; $("vin").textContent = j.vin || "";
@@ -128,7 +148,7 @@ a { color: var(--amber); }
     $("notesRow").hidden = !j.description; $("notes").textContent = j.description || "";
     $("payHow").hidden = j.status !== "invoiced";
     const dRow = isEst ? j.created_at : j.status === "paid" ? j.paid_on : j.invoiced_on;
-    $("dateRow").hidden = !dRow; $("dateK").textContent = isEst ? "Estimate date" : j.status === "paid" ? "Paid on" : "Bill date"; if (dRow) $("dateV").textContent = fmtDate(String(dRow).length === 10 ? dRow + "T12:00:00" : dRow);
+    $("dateRow").hidden = !dRow; $("dateK").textContent = isEst ? "Estimate date" : j.status === "paid" ? "Paid on" : "Invoice date"; if (dRow) $("dateV").textContent = fmtDate(String(dRow).length === 10 ? dRow + "T12:00:00" : dRow);
     $("jump").hidden = !(isEst && !j.approved_at && j.amount && (d.photos || []).length);
     $("printRc").hidden = j.status !== "paid";
     if (isEst) {
@@ -148,14 +168,16 @@ a { color: var(--amber); }
       $("approved").querySelector("b").textContent = `You approved this ${j.amount ? money(j.amount) + " " : ""}repair on ${fmtDate(j.approved_at)}.${j.approved_name ? " Signed: " + j.approved_name + "." : ""}`;
       $("approved").querySelector("div").textContent = "What happens next: Dale will call you to set a day to bring the car in. Nothing to pay until the work is done.";
       if (justApproved) { justApproved = false; $("approved").scrollIntoView({ block: "center", behavior: "smooth" }); $("approved").focus({ preventScroll: true }); }
-    } else if (isEst && j.amount) { $("approveCard").hidden = false; $("approve").textContent = `Approve ${money(j.amount)} repair`; }
+    } else if (isEst && j.amount) { $("approveCard").hidden = false; setLabel($("approve"), `Approve ${money(j.amount)} Repair`); }
     else if (isEst) $("noPrice").hidden = false;
     const phone = s.phone || "(913) 371-6654";
     $("contact").textContent = [s.address, "Monday–Friday 10am–6pm"].filter(Boolean).join(" · "); $("contactPhone").textContent = "Phone: " + phone;
-    $("call").href = "tel:" + phone.replace(/[^\d+]/g, ""); $("call").textContent = "Call\u00a0" + phone;
+    $("call").href = "tel:" + phone.replace(/[^\d+]/g, ""); setLabel($("call"), "Call " + phone);
     $("loading").hidden = true; $("problem").hidden = true; $("content").hidden = false;
     keepTokens($("content"));
   }
+  // a button's label is always ONE inline span inside the flex button, so spaces around money and phone numbers survive
+  function setLabel(btn, text) { const sp = document.createElement("span"); sp.textContent = text; btn.replaceChildren(sp); }
   // keep money, phone numbers and dates on one line (text nodes only)
   function keepTokens(root) {
     const rx = /\$[\d,]+(?:\.\d\d)?|\(\d{3}\) \d{3}-\d{4}|\b(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4}\b/g;
@@ -170,14 +192,14 @@ a { color: var(--amber); }
     e.preventDefault();
     const name = $("nm").value.trim();
     if (name.length < 2) { $("err").textContent = "Type your full name first."; $("nm").focus(); return; }
-    const b = $("approve"), label = b.textContent; b.disabled = true; b.textContent = "Saving…"; $("err").textContent = "";
+    const b = $("approve"), label = b.textContent; b.disabled = true; setLabel(b, "Saving…"); $("err").textContent = "";
     try {
       const r = await fetch(FN, { method: "POST", headers: { "Content-Type": "application/json", apikey: KEY, Authorization: "Bearer " + KEY }, body: JSON.stringify({ t, action: "approve", name }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || "Couldn't save that. Try again.");
       justApproved = true; await load();
     } catch (ex) { $("err").textContent = /fetch|network/i.test(ex.message) ? "No internet connection. Try again." : ex.message; }
-    finally { b.disabled = false; if (b.textContent === "Saving…") b.textContent = label; }
+    finally { b.disabled = false; if (b.textContent === "Saving…") { setLabel(b, label); keepTokens(b); } }
   });
   load();
 })();
