@@ -34,7 +34,8 @@
   --label: #0D1C2A; --label-2: #4A5866; --label-3: #5F6B78; --label-4: rgba(13,28,42,.28);
   --sep: rgba(13,28,42,.14); --border: #7D8590;
   --accent: #C83802; --on-accent: #FFFFFF; --accent-text: #C83802; --accent-soft: rgba(200,56,2,.10);
-  --link: #0F4C8A;
+  /* one app tint for every tappable text: nav-bar items, links, the selected tab (rust, 4.5:1 or better on each page and card background) */
+  --link: #C83802; --link-strong: #A93002; /* strong: the same tint on a tinted (rust-soft) background */
   --red: #D70015; --red-soft: rgba(215,0,21,.08);
   --green: #146C3C; --green-soft: rgba(20,108,60,.10);
   --warn: #8A5A00; --warn-soft: #FBEFD0;
@@ -65,7 +66,7 @@
     --label: #F5EEE2; --label-2: #A9B6C8; --label-3: #8E9CB0; --label-4: rgba(245,238,226,.28);
     --sep: rgba(255,255,255,.12); --border: #6E7F96;
     --accent: #C83802; --on-accent: #FFFFFF; --accent-text: #FF8A5B; --accent-soft: rgba(245,69,3,.16);
-    --link: #E8BF57;
+    --link: #FF8A5B; --link-strong: #FF8A5B;
     --red: #FF6961; --red-soft: rgba(255,105,97,.12);
     --green: #5FD39A; --green-soft: rgba(95,211,154,.13);
     --warn: #E8BF57; --warn-soft: rgba(232,191,87,.14);
@@ -77,16 +78,18 @@
   }
 }
 @media (prefers-contrast: more) {
-  :root { --label-2: #2E3A46; --label-3: #3B4754; --sep: rgba(13,28,42,.4); --border: #4A5866; --accent: #A32D00; --accent-text: #A32D00; --link: #0A3A6B; --red: #A8000F; --green: #0E5530; --warn: #6B4500; --bar: var(--bar-solid); }
+  :root { --label-2: #2E3A46; --label-3: #3B4754; --sep: rgba(13,28,42,.4); --border: #4A5866; --accent: #A32D00; --accent-text: #A32D00; --link: #A32D00; --link-strong: #A32D00; --red: #A8000F; --green: #0E5530; --warn: #6B4500; --bar: var(--bar-solid); }
 }
 @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
-  :root { --label-2: #D2DAE6; --label-3: #BAC5D4; --sep: rgba(255,255,255,.34); --border: #A9B6C8; --accent: #A32D00; --accent-text: #FFB08F; --link: #F5D58A; --red: #FF9C96; --green: #8EE6B9; --warn: #F5D58A; }
+  :root { --label-2: #D2DAE6; --label-3: #BAC5D4; --sep: rgba(255,255,255,.34); --border: #A9B6C8; --accent: #A32D00; --accent-text: #FFB08F; --link: #FFB08F; --link-strong: #FFB08F; --red: #FF9C96; --green: #8EE6B9; --warn: #F5D58A; }
 }
 @supports (font: -apple-system-body) { html { font: -apple-system-body; } }
 html { background: var(--bg); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; --toast-h: 0px; scroll-padding-top: calc(var(--nav-h) + var(--safe-t) + 8px); scroll-padding-bottom: calc(var(--tab-h) + var(--safe-b) + var(--toast-h) + 16px); }
 @media (min-width: 1024px) { html { scroll-padding-bottom: calc(var(--toast-h) + 16px); } }
-html.big { font-size: 125%; }
-@media (min-width: 2000px) { html { font-size: clamp(16px, calc(.55vw + 5px), 28px); } html.big { font-size: clamp(20px, calc(.7vw + 6px), 34px); } }
+@media (min-width: 2000px) { html { font-size: clamp(16px, calc(.55vw + 5px), 28px); } }
+/* Larger Text: 1.25x whatever the root would otherwise be (the iPhone's own text size included). app.js measures the
+   root without .big and sets --big-root; 125% is only the fallback before that runs */
+html.big { font-size: var(--big-root, 125%); }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; text-wrap: pretty; font-family: var(--font); font-size: var(--t-body); line-height: 1.45; color: var(--label); background: var(--bg); min-height: 100vh; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
@@ -225,6 +228,13 @@ textarea.copybox { width: 100%; min-height: 10rem; border: 1px solid var(--borde
 .sugg button { display: flex; justify-content: space-between; gap: 10px; width: 100%; min-height: 2.875rem; text-align: start; background: none; border: 0; border-top: 1px solid var(--sep); padding: 10px 14px; color: var(--label); cursor: pointer; font-weight: 600; }
 .sugg button:first-child { border-top: 0; } .sugg button span { color: var(--label-2); font-weight: 400; flex: none; white-space: nowrap; }
 .sugg button:active { background: var(--fill); }
+/* a picked customer: the whole name wraps on its own line, then "Existing customer · phone"; Change on the trailing edge */
+.picked { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 8px 8px 8px 12px; min-height: 2.875rem; }
+.picked .pk-main { display: grid; gap: 2px; min-width: 0; }
+.picked .pk-name { font-weight: 600; overflow-wrap: anywhere; line-height: 1.3; }
+.picked .pk-sub { font-size: var(--t-callout); color: var(--label-2); }
+.picked .pk-sub:empty { display: none; }
+.picked .linkbtn { margin: 0; }
 
 /* ---------- grouped lists (iOS inset grouped) ---------- */
 .group { display: grid; gap: 8px; min-width: 0; }
@@ -346,7 +356,7 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
   .side nav a { position: relative; display: flex; align-items: center; gap: 12px; min-height: 2.75rem; padding: 0 12px; border-radius: var(--r-sm); color: var(--label); text-decoration: none; font-weight: 500; font-size: var(--t-body); }
   .side nav a svg { width: 1.4rem; height: 1.4rem; color: var(--label-2); }
   .side nav a:active { background: var(--fill-2); }
-  .side nav a[aria-current="page"] { background: var(--accent-soft); }
+  .side nav a[aria-current="page"] { background: var(--accent-soft); color: var(--link-strong); }
   .side nav a[aria-current="page"] svg { color: var(--accent-text); }
   .side .badge { position: static; margin-inline-start: auto; min-width: 1.4rem; height: 1.4rem; border-radius: 999px; background: #D70015; color: #fff; font-size: var(--t-footnote); font-weight: 700; display: grid; place-items: center; padding: 0 6px; }
   .side .sidefoot { margin-top: auto; padding: 8px 12px 0; font-size: var(--t-footnote); color: var(--label-2); overflow-wrap: anywhere; }
@@ -362,6 +372,11 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 @media (min-width: 2000px) { :root { --side-w: 18rem; } .page { max-width: 100rem; } }
 .searchbtn { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 2.75rem; padding: 0 12px; border-radius: var(--r-sm); border: 0; background: var(--fill); color: var(--label-2); font-size: var(--t-body); cursor: pointer; text-align: start; margin-bottom: 8px; }
 .searchbtn svg { width: 1.2rem; height: 1.2rem; }
+/* search field under a large title (Jobs, Customers): opens the one search, ready to type */
+.searchfield { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 40rem; min-height: 2.75rem; padding: 6px 12px; border: 0; border-radius: var(--r-sm); background: var(--fill-2); color: var(--label-2); font-size: var(--t-body); text-align: start; cursor: pointer; margin-top: 4px; }
+.searchfield svg { width: 1.2rem; height: 1.2rem; flex: none; }
+.searchfield:active { background: var(--fill); }
+@media (prefers-contrast: more) { .searchfield { box-shadow: inset 0 0 0 1px var(--border); color: var(--label-2); } }
 .searchbtn kbd { margin-inline-start: auto; font-family: inherit; font-size: var(--t-footnote); border: 1px solid var(--border); border-radius: 6px; padding: 0 6px; color: var(--label-2); }
 
 /* ---------- page header ---------- */
@@ -391,6 +406,9 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 /* single-column screens keep a readable width on iPad and computers instead of stretching edge to edge */
 @media (min-width: 760px) { .page[data-view="customers"], .page[data-view="customer"], .page[data-view="help"], .page[data-view="liens"] { max-width: calc(44rem + 2 * max(16px, var(--safe-r))); } }
 @media (min-width: 1024px) { .page[data-view="customers"], .page[data-view="customer"], .page[data-view="help"], .page[data-view="liens"] { max-width: calc(44rem + 80px); } }
+/* the bar's Back and Edit sit over the column's edges, not at the window's edges (the back chevron's padding hangs outside) */
+@media (min-width: 760px) { .navbar:is([data-view="customers"], [data-view="customer"], [data-view="help"], [data-view="liens"]) { padding-inline: max(8px, calc((100% - 44rem) / 2 - 8px)); } }
+@media (min-width: 1440px) { .navbar:is([data-view="customers"], [data-view="customer"], [data-view="help"], [data-view="liens"]) { padding-inline: max(8px, calc((100% - 44rem) / 2 + 8px)); } }
 .todo { display: grid; gap: 12px; }
 .task { background: var(--bg-2); border-radius: var(--r-lg); padding: 14px 16px; display: grid; gap: 10px; border-inline-start: 4px solid transparent; }
 .task.urgent { border-inline-start-color: var(--red); } .task.soon { border-inline-start-color: var(--warn); } .task.easy { border-inline-start-color: var(--green); }
@@ -454,6 +472,9 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 .linkstat { display: flex; gap: 8px; align-items: flex-start; font-size: var(--t-callout); color: var(--label-2); font-weight: 500; }
 .linkstat svg { width: 1.15em; height: 1.15em; flex: none; margin-top: .15em; }
 .linkstat.seen { color: var(--green); }
+/* Send sheet: send buttons stacked, best first; Turn Off Link comes last, under all of them */
+.sendbtns { display: grid; gap: 12px; }
+.sendbtns > .btn { width: 100%; }
 .linkoff { display: grid; justify-items: start; gap: 0; padding-top: 4px; border-top: 1px solid var(--sep); }
 .linkoff .linkbtn { font-size: var(--t-subhead); font-weight: 500; margin-inline: -8px; }
 .linkoff .hint { font-size: var(--t-subhead); }
@@ -471,6 +492,7 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 .thumb .x span { width: 1.75rem; height: 1.75rem; border-radius: 50%; background: rgba(0,0,0,.72); color: #fff; display: grid; place-items: center; }
 .thumb .x svg { width: 1rem; height: 1rem; }
 .thumb .tag { position: absolute; left: 6px; bottom: 6px; background: rgba(0,0,0,.72); color: #fff; font-size: var(--t-caption2); font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+.statusline.upprog { margin: 0; padding: 10px 12px; max-width: none; border-radius: var(--r-md); background: var(--fill); color: var(--label); }
 .photobtns { display: flex; gap: 12px; flex-wrap: wrap; }
 .photobtns > * { flex: 1 1 12rem; }
 .dropzone.over { outline: 2px dashed var(--link); outline-offset: 4px; }
@@ -479,31 +501,15 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 /* ---------- Money owed ---------- */
 .agebar { display: flex; height: .75rem; border-radius: 999px; overflow: hidden; background: var(--fill); gap: 2px; }
 .agebar span { display: block; height: 100%; }
-.aging { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-@media (max-width: 760px) { .aging { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-html.big .aging { grid-template-columns: minmax(0, 1fr); }
-/* narrow phones and Larger Text: one bucket per line, label and count on the left, amount on the right */
-@media (max-width: 379px) { .aging { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 379px) { .aging .bucket { min-height: 0; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; padding-inline-end: 3rem; } .aging .bucket .k { grid-column: 1; } .aging .bucket .n { grid-column: 2; grid-row: 1 / span 2; align-self: center; } .aging .bucket .c { grid-column: 1; padding: 0; } .aging .bucket .ck { top: 50%; bottom: auto; transform: translateY(-50%); } }
-html.big .aging .bucket { min-height: 0; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; padding-inline-end: 3rem; } html.big .aging .bucket .k { grid-column: 1; } html.big .aging .bucket .n { grid-column: 2; grid-row: 1 / span 2; align-self: center; } html.big .aging .bucket .c { grid-column: 1; padding: 0; } html.big .aging .bucket .ck { top: 50%; bottom: auto; transform: translateY(-50%); }
-.bucket { position: relative; background: var(--bg-2); border: 2px solid transparent; border-radius: var(--r-md); padding: 12px 14px; cursor: pointer; text-align: start; color: inherit; min-height: 5.5rem; display: grid; gap: 2px; align-content: start; }
-.bucket:active { background: var(--fill); }
-.bucket[aria-pressed="true"] { border-color: var(--label); }
-.bucket .k { font-size: var(--t-callout); font-weight: 600; color: var(--label-2); display: flex; gap: 6px; align-items: center; }
-.bucket .n { font-size: var(--t-title3); font-weight: 700; font-variant-numeric: tabular-nums; }
-.bucket .c { font-size: var(--t-callout); color: var(--label-2); padding-inline-end: 1.75rem; }
-/* very narrow with large text: label, amount and count stack, so a big amount never overlaps the label */
-@media (max-width: 379px) { .aging .bucket .k { min-width: 0; flex-wrap: wrap; } }
-@media (max-width: 379px) and (min-resolution: 0dppx) { html:not(.big) .aging .bucket { grid-template-columns: minmax(0, 1fr); } html:not(.big) .aging .bucket .n { grid-column: 1; grid-row: auto; align-self: start; } }
-.bucket .sw { display: inline-block; width: .65rem; height: .65rem; border-radius: 3px; flex: none; }
-.bucket .ck { position: absolute; bottom: 12px; right: 12px; width: 1.3rem; height: 1.3rem; border-radius: 50%; border: 2px solid var(--border); display: grid; place-items: center; }
-.bucket[aria-pressed="true"] .ck { background: var(--navy); border-color: var(--navy); color: #fff; }
-@media (prefers-color-scheme: dark) { .bucket[aria-pressed="true"] .ck { background: var(--label); border-color: var(--label); color: var(--bg); } }
-.bucket .ck svg { width: .9rem; height: .9rem; display: none; }
-.bucket[aria-pressed="true"] .ck svg { display: block; }
-.bucket.empty0 { cursor: default; }
-.bucket.empty0 .ck { display: none; }
-.bucket.empty0 .n { color: var(--label-2); }
+/* age filter: labelled radio chips, a check mark on the selected one, the amount always visible */
+.agefilter { display: grid; gap: 8px; }
+.agechip { font-weight: 500; border-radius: 14px; text-wrap: balance; }
+.agechip .sw { display: inline-block; width: .7rem; height: .7rem; border-radius: 3px; flex: none; }
+.agechip[aria-checked="true"] .sw { box-shadow: 0 0 0 1.5px #fff; }
+.agechip[aria-disabled="true"] { color: var(--label-3); cursor: default; }
+.agechip[aria-disabled="true"]:active { background: var(--fill); }
+.overline { margin: 2px 0 0; display: flex; gap: 8px; align-items: flex-start; color: var(--label); font-size: var(--t-body); }
+.overline > svg { width: 1.25rem; height: 1.25rem; flex: none; margin-top: .12em; color: var(--red); }
 
 /* ---------- Liens ---------- */
 .cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
@@ -594,6 +600,8 @@ html.big .aging .bucket { min-height: 0; grid-template-columns: minmax(0, 1fr) a
   .overlay:not(.alerto):not(.actiono) { padding: calc(10px + var(--safe-t)) 0 0; place-items: end stretch; }
   .overlay:not(.alerto):not(.actiono) .modal { width: 100%; height: 100%; max-height: none; border-radius: var(--r-xl) var(--r-xl) 0 0; }
   .overlay:not(.alerto):not(.actiono) .modal > .mbody { padding-bottom: calc(24px + var(--safe-b)); }
+  /* a sheet with one or two fields stops at about half the screen (the iOS medium height) */
+  .overlay:not(.alerto):not(.actiono) .modal.medium { height: auto; min-height: min(55dvh, 100%); max-height: 100%; }
 }
 main:focus { outline: none; }
 .msg { font-size: var(--t-callout); }

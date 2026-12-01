@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<title>Your estimate | Dale's Auto Body KC</title>
+<title>Your Estimate | Dale's Auto Body KC</title>
 <link rel="icon" href="icons/icon-192.png">
 <link rel="preload" as="font" type="font/woff2" href="fonts/bebas-neue.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="fonts/work-sans.woff2" crossorigin>
@@ -21,7 +21,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --page: #0d1c2a; --page-2: #0f2134; --panel: #13283f; --text: #f5eee2; --muted: #a9b6c8; --label: #d8cabc; --line: rgba(255,255,255,.12);
-    --act: #C93A00; --act-hover: #DE4300; --on-act: #ffffff; --link: #e8bf57; --focus: #e8bf57; --brand: #f5eee2; --eyebrow: #e8bf57;
+    --act: #C93A00; --act-hover: #DE4300; --on-act: #ffffff; --link: #FF8A5B; --focus: #e8bf57; --brand: #f5eee2; --eyebrow: #e8bf57;
     --field-bg: rgba(0,0,0,.2); --field-line: rgba(255,255,255,.28); --line-btn: rgba(255,255,255,.35); --ok-bg: rgba(95,211,154,.14); --ok-line: rgba(95,211,154,.6); --err: #ff8a70;
   }
 }
@@ -32,7 +32,7 @@
 }
 @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
   :root { --muted: #d0d9e4; --label: #efe4d8; --line: rgba(255,255,255,.38); --field-line: rgba(255,255,255,.7); --line-btn: rgba(255,255,255,.75);
-    --act: #8A2500; --act-hover: #A32D00; --link: #f3d27f; --focus: #f3d27f; --eyebrow: #f3d27f; --ok-line: rgba(95,211,154,.95); --err: #ffb59e; }
+    --act: #8A2500; --act-hover: #A32D00; --link: #FFB08F; --focus: #f3d27f; --eyebrow: #f3d27f; --ok-line: rgba(95,211,154,.95); --err: #ffb59e; }
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -87,10 +87,12 @@ input[aria-invalid="true"], input[aria-invalid="true"]:focus { border-color: var
 .small { font-size: 1rem; color: var(--muted); }
 .terms { font-size: 1.0625rem; color: var(--text); }
 a { color: var(--link); }
+.previewbar { background: var(--panel); border: 2px dashed var(--line-btn); border-radius: 12px; padding: 10px 14px; font-weight: 600; }
 </style>
 </head>
 <body>
 <main class="wrap">
+  <div class="previewbar noprint" id="previewBar" role="note" hidden>Preview: this is the page your customer sees. Buttons here don't send anything.</div>
   <div class="brand"><div class="sub">Family owned since 1975</div><div class="name" id="shopName">DALE'S AUTO BODY</div></div>
   <div id="loading" class="card" role="status">Loading your estimate…</div>
   <div id="problem" class="card" hidden>
@@ -100,9 +102,10 @@ a { color: var(--link); }
   </div>
   <div id="content" hidden>
     <div style="display:grid;gap:18px">
-      <div><div class="small" id="hello"></div><h1 id="heading">Your estimate</h1></div>
+      <div><div class="small" id="hello"></div><h1 id="heading">Your Estimate</h1></div>
       <div class="card ok" id="approved" role="status" tabindex="-1" hidden></div>
       <div class="card">
+        <div class="row" id="noRow" hidden><span class="k" id="noK">Estimate No.</span><span class="v" id="noV"></span></div>
         <div class="row" id="dateRow" hidden><span class="k" id="dateK">Estimate date</span><span class="v" id="dateV"></span></div>
         <div class="row"><span class="k">Vehicle</span><span class="v" id="car"></span></div>
         <div class="row" id="vinRow"><span class="k">VIN</span><span class="v" id="vin"></span></div>
@@ -145,8 +148,12 @@ a { color: var(--link); }
   const setErr = (el, msg) => { el.innerHTML = ""; if (!msg) return; el.innerHTML = ICON_ERR; const sp = document.createElement("span"); sp.textContent = msg; el.appendChild(sp); };
   const fmtDate = d => new Date(d).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
   let justApproved = false;
+  // the shop's Preview Customer Page: the app leaves what this page would show on this device, so a preview never asks
+  // the server (which would count it as the customer opening the link)
+  const preview = (() => { if (new URLSearchParams(location.search).get("preview") !== "1") return null; try { const d = JSON.parse(localStorage.getItem("dab.preview." + t) || "null"); return d && d.job ? d : null; } catch (e) { return null; } })();
   async function load() {
     if (!/^[a-f0-9]{48}$/.test(t)) return fail("This link isn't complete. Part of it may have been cut off.");
+    if (preview && !justApproved) { $("previewBar").hidden = false; return render(preview); }
     let r;
     try { r = await fetch(FN + "?t=" + t, { headers: { apikey: KEY, Authorization: "Bearer " + KEY } }); }
     catch { return fail("Couldn't connect. Check your internet, then refresh this page."); }
@@ -160,7 +167,7 @@ a { color: var(--link); }
     $("shopName").textContent = shop.toUpperCase();
     const isEst = j.status === "estimate";
     $("hello").textContent = d.customer && d.customer.first ? `Hi ${d.customer.first},` : "";
-    const heading = isEst ? (j.approved_at ? "Approved. Thank you!" : "Your estimate") : j.status === "paid" ? "Paid in full" : j.status === "invoiced" ? "Your Invoice" : "Your repair";
+    const heading = isEst ? (j.approved_at ? "Approved. Thank You!" : "Your Estimate") : j.status === "paid" ? "Your Receipt" : j.status === "invoiced" ? "Your Invoice" : "Your Repair";
     $("heading").textContent = heading; document.title = `${heading} | ${shop}`;
     $("car").textContent = j.car || "—";
     $("vinRow").hidden = !j.vin; $("vin").textContent = j.vin || "";
@@ -172,6 +179,8 @@ a { color: var(--link); }
     if (j.claim) { const n = document.createElement("span"); n.className = "nw"; n.textContent = "Claim #" + j.claim; $("claim").append(n); }
     $("notesRow").hidden = !j.description; $("notes").textContent = j.description || "";
     $("payHow").hidden = j.status !== "invoiced";
+    // the same document number the shop prints, when the page is given one
+    $("noRow").hidden = !j.no; $("noK").textContent = (isEst ? "Estimate" : j.status === "paid" ? "Receipt" : "Invoice") + " No."; $("noV").textContent = j.no || "";
     const dRow = isEst ? j.created_at : j.status === "paid" ? j.paid_on : j.invoiced_on;
     $("dateRow").hidden = !dRow; $("dateK").textContent = isEst ? "Estimate date" : j.status === "paid" ? "Paid on" : "Invoice date"; if (dRow) $("dateV").textContent = fmtDate(String(dRow).length === 10 ? dRow + "T12:00:00" : dRow);
     $("jump").hidden = !(isEst && !j.approved_at && j.amount && (d.photos || []).length);
@@ -179,7 +188,8 @@ a { color: var(--link); }
     if (isEst) {
       $("totalLabel").textContent = "Estimate total"; $("total").textContent = j.amount ? money(j.amount) : "Price coming soon";
       const from = j.created_at ? new Date(j.created_at) : null;
-      $("totalNote").textContent = !j.amount ? "We'll send you the price before any work starts." : j.approved_at ? "" : from ? `This price is good until ${fmtDate(from.getTime() + 30 * 864e5)}.` : "This price is good for 30 days from the estimate date.";
+      // same wording and date as the estimate the shop prints
+      $("totalNote").textContent = !j.amount ? "We'll send you the price before any work starts." : j.approved_at ? "" : from ? `This price is good until ${fmtDate(from.getTime() + 30 * 864e5)}. If hidden damage is found during the repair, the price may change, and the shop will call you first.` : "This price is good for 30 days from the estimate date.";
     } else if (j.status === "paid") { $("totalLabel").textContent = "Total"; $("total").textContent = money(j.amount); $("totalNote").textContent = j.paid_on ? `Paid in full on ${fmtDate(j.paid_on + "T12:00:00")}. Thank you!` : "Paid in full. Thank you!"; }
     else if (j.status === "invoiced") { $("totalLabel").textContent = "Balance due"; $("total").textContent = money(j.balance); $("totalNote").textContent = j.paid ? `${money(j.paid)} paid so far, of ${money(j.amount)} total.` : `Total ${money(j.amount)}.`; }
     else { $("totalLabel").textContent = "Repair total"; $("total").textContent = j.amount ? money(j.amount) : "To be confirmed"; $("totalNote").textContent = j.paid ? `${money(j.paid)} paid so far. We'll let you know when it's ready.` : "We'll let you know when it's ready."; }
@@ -219,6 +229,7 @@ a { color: var(--link); }
   $("approveCard").addEventListener("submit", async e => {
     e.preventDefault();
     const name = $("nm").value.trim();
+    if (preview) { setErr($("err"), "This is a preview, so nothing was sent. Your customer taps Approve here."); return; }
     if (name.length < 2) { nameErr("Type your full name to approve the estimate."); $("nm").focus(); return; }
     nameErr("");
     const b = $("approve"), label = b.textContent; b.disabled = true; setLabel(b, "Saving…"); setErr($("err"), "");
