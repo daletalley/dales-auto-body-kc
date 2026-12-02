@@ -242,9 +242,9 @@ footer a:active{opacity:.6}
 
 /* ---------- phones: Call + Directions pinned at the bottom (control layer) ---------- */
 .dock{position:fixed;left:0;right:0;bottom:0;z-index:30;display:none;gap:12px;padding:10px var(--gut) calc(10px + env(safe-area-inset-bottom));background:var(--bar);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top:1px solid var(--sep);transform:translateY(110%);transition:transform .25s ease-out,visibility 0s linear .25s;visibility:hidden}
-.dock .btn{flex:1;min-height:3.25rem;padding:.25rem 12px;white-space:nowrap;font-size:17px} /* bottom bar is chrome: fixed size like a tab bar (2.3.9) */
+.dock .btn{flex:1;min-height:3.25rem;padding:.25rem 16px;white-space:nowrap;font-size:17px} /* bottom bar is chrome: fixed size like a tab bar (2.3.9) */
 .dock.show{transform:none;visibility:visible;transition-delay:0s}
-@media (max-width:47rem){.dock{display:flex}body{padding-bottom:calc(5rem + env(safe-area-inset-bottom))}}
+@media (max-width:47rem){.dock{display:flex}body{padding-bottom:calc(5rem + env(safe-area-inset-bottom))}html{scroll-padding-bottom:calc(5.5rem + env(safe-area-inset-bottom))}}
 
 @media (prefers-reduced-transparency:reduce){.bar,.dock{background:var(--bg);-webkit-backdrop-filter:none;backdrop-filter:none}}
 @media (prefers-contrast:more){.bar,.dock{background:var(--bg);-webkit-backdrop-filter:none;backdrop-filter:none}.card,.strip figure,.map{border-color:var(--sep-strong)}}
@@ -433,8 +433,11 @@ footer a:active{opacity:.6}
     if (wk && m >= 600 && m < 1080) { c = 'open'; main = 'Open now'; sub = 'Closes at 6 PM'; }
     else if (wk && m < 600) { c = 'closed'; main = 'Closed'; sub = 'Opens today at 10 AM'; }
     else if (d >= 1 && d <= 4) { c = 'closed'; main = 'Closed'; sub = 'Opens tomorrow at 10 AM'; }
-    else if (d === 5 || (d === 0 && m >= 1080)) { c = 'closed'; main = 'Closed'; sub = 'Opens Monday at 10 AM'; }
-    else { c = 'appt'; main = 'Weekends by appointment'; sub = 'Call to set a time'; }
+    else if (d === 5) { c = 'closed'; main = 'Closed'; sub = 'Opens Monday at 10 AM · Weekends by appointment'; }
+    else if (m >= 600 && m < 1080) { c = 'appt'; main = 'Weekends by appointment'; sub = 'Call to set a time'; }
+    else if (m < 600) { c = 'closed'; main = 'Closed'; sub = 'Weekend appointments from 10 AM'; }
+    else if (d === 6) { c = 'closed'; main = 'Closed'; sub = 'Sunday appointments from 10 AM'; }
+    else { c = 'closed'; main = 'Closed'; sub = 'Opens Monday at 10 AM'; }
     const html = `<i aria-hidden="true"></i><span class="st-t"><b>${main}</b><span>${sub}</span></span>`;
     document.querySelectorAll('[data-status]').forEach(el => {
       if (el.dataset.state === html) return; // only touch the page when something changed
