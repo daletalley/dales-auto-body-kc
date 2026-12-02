@@ -97,7 +97,7 @@ a { color: var(--link); }
   <div id="loading" class="card" role="status">Loading your estimate…</div>
   <div id="problem" class="card" hidden>
     <b id="problemText"></b>
-    <div class="small">Call the shop for a new link.</div>
+    <div class="small">Call us for a new link.</div>
     <a class="btn line" id="problemCall" href="tel:+19133716654"><span>Call <span class="nw" id="problemPhone">(913) 371-6654</span></span></a>
   </div>
   <div id="content" hidden>
@@ -113,11 +113,11 @@ a { color: var(--link); }
         <div class="row" id="claimRow"><span class="k">Insurance</span><span class="v" id="claim"></span></div>
         <div class="row" id="notesRow"><span class="k">Notes</span><span class="v" id="notes"></span></div>
       </div>
-      <div class="card"><div class="k" id="totalLabel">Estimate total</div><div class="total" id="total"></div><div class="small" id="totalNote"></div><a class="jump" id="jump" href="#approveCard" hidden>Ready? Jump to Approve ↓</a><button class="btn line" id="printRc" type="button" hidden><span>Save or Print Receipt</span></button><div class="small" id="payHow" hidden>Pay at the shop with cash, card or check, Monday to Friday 10am–6pm, or call to pay by card.</div></div>
+      <div class="card"><div class="k" id="totalLabel">Estimate total</div><div class="total" id="total"></div><div class="small" id="totalNote"></div><a class="jump" id="jump" href="#approveCard" hidden>Ready? Jump to Approve ↓</a><button class="btn line" id="printRc" type="button" hidden><span>Save or Print Receipt</span></button><div class="small" id="payHow" hidden></div></div>
       <div class="card" id="photoCard" hidden><h2>Estimate pages and photos</h2><div class="small">Tap a photo to see it full size.</div><div class="photos" id="photos"></div></div>
       <form class="card" id="approveCard" hidden novalidate>
         <h2>Ready to go ahead?</h2>
-        <div class="terms">Tapping Approve tells Dale's Auto Body to do this work at this price. If we find hidden damage once we start, we'll call you before doing anything extra. You pay when the work is done.</div>
+        <div class="terms">Tapping Approve tells us to do this work at this price. If we find hidden damage once we start, we'll call you before doing anything extra. You pay when the work is done.</div>
         <div class="field"><label for="nm">Your full name <span class="req">(required)</span></label><input id="nm" autocomplete="name" autocapitalize="words" enterkeyhint="done" aria-required="true" aria-describedby="nmErr">
           <div class="err" id="nmErr" role="alert"></div></div>
         <button class="btn primary" id="approve" type="submit"><span>Approve This Estimate</span></button>
@@ -137,6 +137,7 @@ a { color: var(--link); }
   const money = n => "$" + (+n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   // the shop's phone: from the server whenever it sends one; the last one this phone saw; the shop's number as a last resort
   const FALLBACK_PHONE = "(913) 371-6654";
+  const DEFAULT_HOURS = "Monday–Friday 10am–6pm"; // used only when the server doesn't send the shop's hours
   const store = { get() { try { return localStorage.getItem("dab.shopPhone") || ""; } catch (e) { return ""; } }, set(v) { try { localStorage.setItem("dab.shopPhone", v); } catch (e) { /* private mode */ } } };
   const telOf = p => "tel:" + (String(p).replace(/[^\d+]/g, "").replace(/^(\d{10})$/, "+1$1"));
   const fail = (msg, phone) => {
@@ -179,6 +180,9 @@ a { color: var(--link); }
     if (j.claim) { const n = document.createElement("span"); n.className = "nw"; n.textContent = "Claim #" + j.claim; $("claim").append(n); }
     $("notesRow").hidden = !j.description; $("notes").textContent = j.description || "";
     $("payHow").hidden = j.status !== "invoiced";
+    // one voice: the shop speaks as "we". Hours and a contact name come from the server when it sends them.
+    const hours = s.hours || DEFAULT_HOURS;
+    $("payHow").textContent = `Pay in person with cash, card or check, ${hours}, or call us to pay by card.`;
     // the same document number the shop prints, when the page is given one
     $("noRow").hidden = !j.no; $("noK").textContent = (isEst ? "Estimate" : j.status === "paid" ? "Receipt" : "Invoice") + " No."; $("noV").textContent = j.no || "";
     const dRow = isEst ? j.created_at : j.status === "paid" ? j.paid_on : j.invoiced_on;
@@ -189,7 +193,7 @@ a { color: var(--link); }
       $("totalLabel").textContent = "Estimate total"; $("total").textContent = j.amount ? money(j.amount) : "Price coming soon";
       const from = j.created_at ? new Date(j.created_at) : null;
       // same wording and date as the estimate the shop prints
-      $("totalNote").textContent = !j.amount ? "We'll send you the price before any work starts." : j.approved_at ? "" : from ? `This price is good until ${fmtDate(from.getTime() + 30 * 864e5)}. If hidden damage is found during the repair, the price may change, and the shop will call you first.` : "This price is good for 30 days from the estimate date.";
+      $("totalNote").textContent = !j.amount ? "We'll send you the price before any work starts." : j.approved_at ? "" : from ? `This price is good until ${fmtDate(from.getTime() + 30 * 864e5)}.` : "This price is good for 30 days from the estimate date."; // the hidden-damage promise is stated once, in the approve card
     } else if (j.status === "paid") { $("totalLabel").textContent = "Total"; $("total").textContent = money(j.amount); $("totalNote").textContent = j.paid_on ? `Paid in full on ${fmtDate(j.paid_on + "T12:00:00")}. Thank you!` : "Paid in full. Thank you!"; }
     else if (j.status === "invoiced") { $("totalLabel").textContent = "Balance due"; $("total").textContent = money(j.balance); $("totalNote").textContent = j.paid ? `${money(j.paid)} paid so far, of ${money(j.amount)} total.` : `Total ${money(j.amount)}.`; }
     else { $("totalLabel").textContent = "Repair total"; $("total").textContent = j.amount ? money(j.amount) : "To be confirmed"; $("totalNote").textContent = j.paid ? `${money(j.paid)} paid so far. We'll let you know when it's ready.` : "We'll let you know when it's ready."; }
@@ -201,12 +205,12 @@ a { color: var(--link); }
       $("approved").hidden = false;
       $("approved").innerHTML = "<b></b><div></div>";
       $("approved").querySelector("b").textContent = `You approved this ${j.amount ? money(j.amount) + " " : ""}repair on ${fmtDate(j.approved_at)}.${j.approved_name ? " Signed: " + j.approved_name + "." : ""}`;
-      $("approved").querySelector("div").textContent = "What happens next: Dale will call you to set a day to bring the car in. Nothing to pay until the work is done.";
+      $("approved").querySelector("div").textContent = `What happens next: ${s.contact ? s.contact + " will call you" : "We'll call you"} to set a day to bring the car in. Nothing to pay until the work is done.`;
       if (justApproved) { justApproved = false; $("approved").scrollIntoView({ block: "center", behavior: reduceMotion() ? "auto" : "smooth" }); $("approved").focus({ preventScroll: true }); }
     } else if (isEst && j.amount) { $("approveCard").hidden = false; setLabel($("approve"), `Approve ${money(j.amount)} Repair`); }
     if (s.phone) store.set(s.phone);
     const phone = s.phone || store.get() || FALLBACK_PHONE;
-    $("contact").textContent = [s.address, "Monday–Friday 10am–6pm"].filter(Boolean).join(" · "); $("contactPhone").textContent = "Phone: " + phone;
+    $("contact").textContent = [s.address, s.hours || DEFAULT_HOURS].filter(Boolean).join(" · "); $("contactPhone").textContent = "Phone: " + phone;
     $("call").href = telOf(phone); setLabel($("call"), "Call " + phone);
     $("loading").hidden = true; $("problem").hidden = true; $("content").hidden = false;
     keepTokens($("content"));
