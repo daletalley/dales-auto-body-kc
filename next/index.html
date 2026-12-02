@@ -73,7 +73,7 @@
 }}
 
 /* Dynamic Type: on iPhone the root follows the Text Size setting */
-html{font-size:100%;-webkit-text-size-adjust:100%;scroll-padding-top:4.25rem}
+html{font-size:100%;-webkit-text-size-adjust:100%;scroll-padding-top:76px}
 button{font:inherit}
 @supports (font: -apple-system-body){html{font:-apple-system-body}:root{--t-body:1rem}}
 *{box-sizing:border-box}
@@ -93,7 +93,7 @@ svg.i{width:1.25em;height:1.25em;flex:none}
 
 /* ---------- top bar (control layer: the only translucent surface besides the dock) ---------- */
 .bar{position:sticky;top:0;z-index:20;background:var(--bar);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid var(--sep);padding-top:env(safe-area-inset-top)}
-.bar .wrap{container-type:inline-size;display:flex;align-items:center;flex-wrap:wrap;gap:12px;min-height:3.75rem;padding-block:6px}
+.bar .wrap{container-type:inline-size;display:flex;align-items:center;flex-wrap:wrap;gap:12px;min-height:60px;padding-block:6px}
 .brand{color:var(--label);text-decoration:none;line-height:1.05;margin-right:auto;min-height:44px;display:flex;flex-direction:column;justify-content:center}
 .brand:active{opacity:.6}
 .brand-name{font-family:var(--head);font-size:28px;letter-spacing:.1em;white-space:nowrap} /* the top bar stays fixed size (2.3.9) */
@@ -119,9 +119,11 @@ svg.i{width:1.25em;height:1.25em;flex:none}
 @container (max-width:330px){.callpill{padding:0}.callpill .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
 
 /* ---------- buttons (2.6) ---------- */
-.btns{display:flex;flex-wrap:wrap;gap:12px;container-type:inline-size}
-/* very large text on the smallest phones: drop button icons so labels never overflow */
-@container (max-width:15em){.btns .btn svg{display:none}.btns .btn{padding-inline:.5rem}}
+.btns{display:flex;flex-wrap:wrap;gap:12px}
+/* very large text on the smallest phones: drop button icons everywhere at once so labels never overflow */
+main{container:page/inline-size}
+@container page (max-width:17.5em){.btns .btn svg{display:none}.btns .btn{padding-inline:.5rem}}
+@container page (max-width:44em){.hero .grid2{grid-template-columns:minmax(0,1fr)!important;gap:2.25rem}.hero .btns{flex-direction:column;align-items:stretch}}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:3.5rem;padding:.5rem 1.75rem;border-radius:999px;font:600 var(--t-body)/1.15 var(--font);text-decoration:none;cursor:pointer;border:0;transition:background .15s ease,opacity .15s ease;text-align:center}
 .btn:active{opacity:.7}
 .nw{white-space:nowrap}
@@ -152,7 +154,7 @@ svg.i{width:1.25em;height:1.25em;flex:none}
 .band .status.appt b{color:#e8bf57} .band .status.appt i{background:#e8bf57}
 
 /* ---------- hero: navy brand band ---------- */
-.band{background:radial-gradient(60rem 30rem at 85% -10%,rgba(245,69,3,.16),transparent 60%),var(--band);color:var(--band-label)}
+.band{overflow:clip;background:radial-gradient(60rem 30rem at 85% -10%,rgba(245,69,3,.16),transparent 60%),var(--band);color:var(--band-label)}
 .band .eyebrow{color:var(--band-eyebrow)}
 .hero{padding:3.5rem 0 3rem}
 .hero .grid2{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:3rem;align-items:center}
@@ -163,11 +165,11 @@ svg.i{width:1.25em;height:1.25em;flex:none}
 .hero .lede{font-size:var(--t-body);color:var(--band-label-2);max-width:34ch;margin:1rem 0 1.5rem;line-height:1.45}
 .hero .status{margin-bottom:1.5rem}
 .chips{margin-top:1.5rem;color:var(--band-label-2);font-size:var(--t-subhead)}
-.hero-photo{border-radius:28px;overflow:hidden;aspect-ratio:741/544;background:#13283d;box-shadow:0 30px 80px rgba(0,0,0,.4)}
+.hero-photo{border-radius:28px;overflow:hidden;aspect-ratio:741/544;background:#13283d;box-shadow:0 16px 40px rgba(0,0,0,.35)}
 .hero-photo img{width:100%;height:100%;object-fit:cover}
 @media (max-width:48rem){.hero .grid2{grid-template-columns:minmax(0,1fr);gap:2.25rem}}
 @media (min-width:48.01rem) and (max-width:64rem){.hero .grid2{gap:2rem}.hero .btns{flex-direction:column;align-items:stretch}.visit .btns{max-width:26rem}}
-@media (max-height:31.25rem) and (orientation:landscape){.hero{padding:1.25rem 0 2rem}.hero .eyebrow{margin-bottom:.4rem}.hero h1{font-size:2.75rem}.hero .lede{margin:.5rem 0 .9rem}.hero .status{margin-bottom:.9rem;padding-block:6px}.weekhours{margin:-.5rem 0 .9rem}.bar .wrap{min-height:3.25rem}section.s{padding:2rem 0}.s-head{margin-bottom:1.25rem}.dock{display:none!important}body{padding-bottom:0!important}}
+@media (max-height:31.25rem) and (orientation:landscape){.hero .grid2{align-items:start}.hero{padding:1.25rem 0 2rem}.hero .eyebrow{margin-bottom:.4rem}.hero h1{font-size:2.75rem}.hero .lede{margin:.5rem 0 .9rem}.hero .status{margin-bottom:.9rem;padding-block:6px}.weekhours{margin:-.5rem 0 .9rem}.bar .wrap{min-height:52px}section.s{padding:2rem 0}.s-head{margin-bottom:1.25rem}.dock{display:none!important}body{padding-bottom:0!important}}
 @media (max-width:37.5rem){.hero{padding:1.75rem 0 2rem}.hero .btns{flex-direction:column;align-items:stretch}.hero-photo{border-radius:20px}}
 
 /* ---------- sections ---------- */
@@ -239,14 +241,14 @@ footer a{color:var(--label-2);text-decoration:none;display:inline-flex;align-ite
 footer a:active{opacity:.6}
 
 /* ---------- phones: Call + Directions pinned at the bottom (control layer) ---------- */
-.dock{position:fixed;left:0;right:0;bottom:0;z-index:30;display:none;gap:12px;padding:10px var(--gut) calc(10px + env(safe-area-inset-bottom));background:var(--bar);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top:1px solid var(--sep);transform:translateY(110%);transition:transform .25s ease-out;visibility:hidden}
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:30;display:none;gap:12px;padding:10px var(--gut) calc(10px + env(safe-area-inset-bottom));background:var(--bar);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top:1px solid var(--sep);transform:translateY(110%);transition:transform .25s ease-out,visibility 0s linear .25s;visibility:hidden}
 .dock .btn{flex:1;min-height:3.25rem;padding:.25rem 12px;white-space:nowrap;font-size:17px} /* bottom bar is chrome: fixed size like a tab bar (2.3.9) */
-.dock.show{transform:none;visibility:visible}
+.dock.show{transform:none;visibility:visible;transition-delay:0s}
 @media (max-width:47rem){.dock{display:flex}body{padding-bottom:calc(5rem + env(safe-area-inset-bottom))}}
 
 @media (prefers-reduced-transparency:reduce){.bar,.dock{background:var(--bg);-webkit-backdrop-filter:none;backdrop-filter:none}}
 @media (prefers-contrast:more){.bar,.dock{background:var(--bg);-webkit-backdrop-filter:none;backdrop-filter:none}.card,.strip figure,.map{border-color:var(--sep-strong)}}
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.dock{transition:opacity .2s;transform:none;opacity:0}.dock.show{opacity:1}.btn{transition:none}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.dock{transition:opacity .2s,visibility 0s linear .2s;transform:none;opacity:0}.dock.show{opacity:1}.btn{transition:none}}
 </style>
 </head>
 <body>
