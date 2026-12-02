@@ -127,7 +127,7 @@ ICONS.gear = `<path d="${GEAR}"/><circle cx="12" cy="12" r="3"/>`;
 const FILLED = {
   home: '<path d="M12 3.1 2.7 11.2a1 1 0 0 0 1.3 1.5l.9-.8V20a1 1 0 0 0 1 1h4.4v-6.2h3.4V21H18a1 1 0 0 0 1-1v-8.1l.9.8a1 1 0 0 0 1.3-1.5Z"/>',
   car: '<path d="M4.4 7.5A2.6 2.6 0 0 1 6.8 5.8h10.4a2.6 2.6 0 0 1 2.4 1.7l1.8 4.6c.4.2.6.6.6 1.1V16a1 1 0 0 1-1 1h-1.1a2.9 2.9 0 0 0-5.8 0H9.9a2.9 2.9 0 0 0-5.8 0H3a1 1 0 0 1-1-1v-2.8c0-.5.2-.9.6-1.1Zm2.1 4.3h11L16.2 8a.8.8 0 0 0-.7-.5h-7a.8.8 0 0 0-.7.5Z"/><circle cx="7" cy="17.6" r="2.1"/><circle cx="17" cy="17.6" r="2.1"/>',
-  money: '<path fill-rule="evenodd" d="M4.5 5.5h15a2.5 2.5 0 0 1 2.5 2.5v8a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 16V8a2.5 2.5 0 0 1 2.5-2.5Zm7.5 3.4a3.1 3.1 0 1 0 0 6.2 3.1 3.1 0 0 0 0-6.2Z"/>',
+  money: '<path fill-rule="evenodd" d="M4.5 5.5h15a2.5 2.5 0 0 1 2.5 2.5v8a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 16V8a2.5 2.5 0 0 1 2.5-2.5Zm7.5 3a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM5.1 9.2a.95.95 0 0 0-.95.95v3.7a.95.95 0 0 0 1.9 0v-3.7a.95.95 0 0 0-.95-.95Zm13.8 0a.95.95 0 0 0-.95.95v3.7a.95.95 0 0 0 1.9 0v-3.7a.95.95 0 0 0-.95-.95Z"/>',
   people: '<circle cx="9" cy="7.8" r="3.5"/><path d="M2.5 19.6c0-3.7 2.9-6.5 6.5-6.5s6.5 2.8 6.5 6.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1Z"/><circle cx="17.2" cy="8.8" r="2.7"/><path d="M16.6 13.3c2.9.2 4.9 2.6 4.9 5.6a1 1 0 0 1-1 1h-3.4c.1-.5.1-.9.1-1.4 0-2-.2-3.7-.6-5.2Z"/>',
   gear: `<path fill-rule="evenodd" d="${GEAR}M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Z"/>`
 };
@@ -157,14 +157,26 @@ document.addEventListener("focusout", e => {
 // bottom padding grows by its height, so the last control can always be scrolled clear of it.
 let toastAt = 0, toastHash = "", toastY = 0, toastSheetY = 0;
 let toastHold = null; // while set, toasts are collected and shown later (after a follow-up sheet closes)
+// opts.jobId: the bar is about that job. Shown anywhere but that job's own screen, it also offers Open Job.
 function toast(text, action, opts = {}) {
   if (toastHold) { toastHold.push([text, action, opts]); return; }
-  const el = $("toast"), m = $("modal");
-  el.innerHTML = (opts.ok ? `<span class="ok">${icon("check")}</span>` : "") + `<span class="tx">${esc(text)}</span>` + (action ? `<button class="linkbtn" type="button" id="toastAct">${esc(action.label)}</button>` : "") + `<button class="iconbtn" type="button" id="toastX" aria-label="Dismiss">${icon("close")}</button>`;
+  const el = $("toast");
+  const openJob = opts.jobId && jobById(opts.jobId) && location.hash !== "#job/" + opts.jobId && $("overlay").hidden;
+  const acts = (action ? `<button class="linkbtn" type="button" id="toastAct">${esc(action.label)}</button>` : "") + (openJob ? `<button class="linkbtn" type="button" id="toastOpen">Open Job</button>` : "");
+  el.innerHTML = (opts.ok ? `<span class="ok">${icon("check")}</span>` : "") + `<span class="tx">${esc(text)}</span>` + (acts ? `<span class="tacts">${acts}</span>` : "") + `<button class="iconbtn" type="button" id="toastX" aria-label="Dismiss">${icon("close")}</button>`;
   el.hidden = false; placeToast(); toastAt = Date.now();
   if (action) $("toastAct").onclick = () => { hideToast(); action.run(); };
+  if (openJob) $("toastOpen").onclick = () => { hideToast(); go("job/" + opts.jobId); };
   $("toastX").onclick = hideToast;
+  settleFocus();
 }
+// what a toast calls a job: "Angela's Honda Accord" (the customer's first name and the car, no year)
+function jobRef(j) {
+  const first = (cust(j.customer_id)?.name || "").trim().split(/\s+/)[0];
+  const v = j.vehicle || {}; const car = j.kind === "property" ? (j.property?.address || "building job") : ([v.make, v.model].filter(Boolean).join(" ") || vehicleText(j));
+  return first ? `${first}'s ${car}` : `The ${car}`;
+}
+const firstName = j => (cust(j.customer_id)?.name || "").trim().split(/\s+/)[0] || "the customer";
 function placeToast() {
   const el = $("toast"), m = $("modal");
   const inSheet = !$("overlay").hidden && !!m.querySelector(".mbody");
@@ -175,22 +187,43 @@ function placeToast() {
   document.documentElement.style.setProperty("--toast-h", inSheet ? "0px" : (el.offsetHeight + 12) + "px");
   if (!inSheet) requestAnimationFrame(toastClear);
 }
-// on a screen: if the bar landed on top of a main button (the Next Step's buttons, a filled or big button), scroll
-// the page just enough that the button sits above the bar. The page's bottom padding already grew by the bar's
-// height, so there is always room to scroll.
+// on a screen: the page's bottom padding grows by the bar's height (--toast-h), so anything under the bar can be
+// scrolled clear of it. The page is only moved for you when all of these are true: the screen wasn't just opened or
+// redrawn (you're looking at what you were looking at), a primary button is really under the bar, and the screen's
+// header (the name and car on a job) stays in view after the nudge.
+let renderedAt = 0;
 function toastClear() {
   const el = $("toast"); if (el.hidden || el.classList.contains("insheet") || !$("overlay").hidden) return;
+  if (Date.now() - renderedAt < 2500) return;
   const navB = $("navbar").getBoundingClientRect().bottom;
-  for (let i = 0; i < 3; i++) {
-    const tr = el.getBoundingClientRect(); const gap = 12;
-    const under = [...$("main").querySelectorAll(".nextcard .btn, .btn.primary, .btn.big")].filter(b => b.offsetParent).map(b => b.getBoundingClientRect())
-      .filter(r => r.bottom > tr.top - gap && r.top < tr.bottom && r.right > tr.left && r.left < tr.right);
-    if (!under.length) return;
-    const dy = Math.max(...under.map(r => r.bottom - (tr.top - gap)));
-    const room = Math.min(...under.map(r => r.top - navB - 8)); // never push a button up under the top bar
-    const by = Math.min(dy, Math.max(0, room)); if (by < 1) return;
-    window.scrollBy({ top: by, behavior: "auto" }); toastY = window.scrollY;
-  }
+  const tr = el.getBoundingClientRect(); const gap = 12;
+  const under = [...$("main").querySelectorAll(".nextcard .btn.primary, .btn.primary")].filter(b => b.offsetParent).map(b => b.getBoundingClientRect())
+    .filter(r => r.bottom > tr.top - gap && r.top < tr.bottom && r.right > tr.left && r.left < tr.right);
+  if (!under.length) return;
+  const dy = Math.max(...under.map(r => r.bottom - (tr.top - gap)));
+  const head = $("main").querySelector(":scope > .head, :scope > .pagehead");
+  const headRoom = head ? head.getBoundingClientRect().top - navB : Infinity; // the header's top must stay under the bar
+  if (dy < 1 || dy > headRoom) return;
+  window.scrollBy({ top: dy, behavior: "auto" }); toastY = window.scrollY;
+}
+// after a sheet saves and closes, the keyboard lands on the bar's action (Undo) if there is one, otherwise back on
+// the control that opened the sheet (found again when the screen was redrawn), the same as Esc
+let saveFocus = null; // { until, key }
+const openerKey = el => el && el.nodeType === 1 && el !== document.body ? { id: el.id, act: el.dataset?.act, did: el.dataset?.id, nav: el.dataset?.nav } : null;
+function findOpener(k) {
+  if (!k) return null;
+  if (k.id && $(k.id)) return $(k.id);
+  if (k.act) return [...document.querySelectorAll(`[data-act="${k.act}"]`)].find(e => (e.dataset.id || "") === (k.did || "") && e.offsetParent) || null;
+  return null;
+}
+function settleFocus() {
+  if (!saveFocus || Date.now() > saveFocus.until || !$("overlay").hidden || !$("confirmOverlay").hidden || !$("actionOverlay").hidden) return;
+  const act = !$("toast").hidden && Date.now() - toastAt < 3000 && $("toastAct");
+  if (act) { try { act.focus({ preventScroll: true }); } catch (e) { /* gone */ } saveFocus = null; return; }
+  const ae = document.activeElement;
+  if (ae && ae !== document.body && ae.isConnected) return;
+  const el = findOpener(saveFocus.key) || $("main");
+  try { el.focus({ preventScroll: true }); } catch (e) { /* gone */ }
 }
 // a sheet opening or closing is "your next action", so it dismisses the bar, except when the bar was just
 // shown by the same step (Save shows "Work done. Undo" and then closes its sheet): then the bar moves with you
@@ -216,7 +249,7 @@ async function busy(btn, fn) {
 }
 const coarse = matchMedia("(pointer: coarse)").matches;
 const FOCUSABLE = 'button:not([disabled]),a[href],input:not([type=hidden]):not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
-let modalDirty = false, modalOnClose = null, modalOpener = null, modalGate = null, modalOnDiscard = null;
+let modalDirty = false, modalOnClose = null, modalOpener = null, modalOpenerKey = null, modalGate = null, modalOnDiscard = null;
 function trapFocus(box, e) {
   if (e.key !== "Tab") return;
   const f = [...box.querySelectorAll(FOCUSABLE)].filter(x => x.offsetParent !== null);
@@ -228,7 +261,7 @@ function trapFocus(box, e) {
 // A view-only sheet gets a single Close on the trailing edge (Done only ever appears paired with Cancel). Swipe down on the top bar or press Esc to close.
 function openModal(html, opts = {}) {
   const keepToast = toastFresh(); if (keepToast) document.body.appendChild($("toast")); else if (!$("toast").hidden) hideToast();
-  if ($("overlay").hidden) modalOpener = document.activeElement;
+  if ($("overlay").hidden) { modalOpener = document.activeElement; modalOpenerKey = openerKey(modalOpener); }
   const m = $("modal");
   m.style.transform = ""; m.classList.toggle("medium", opts.size === "medium");
   m.innerHTML = `<header class="sheethead"><div class="sh-lead"></div><h2 id="mTitle"></h2><div class="sh-trail"></div></header><div class="mbody">${html}</div>`;
@@ -248,6 +281,7 @@ function openModal(html, opts = {}) {
   // nothing to commit: a plain "Close" (Done is only ever paired with Cancel), or a leading Cancel when the caller asks
   if (!cancel && !trail.children.length) { if (opts.cancelOnly) lead.innerHTML = `<button class="btn plain" type="button" data-act="close">Cancel</button>`; else trail.innerHTML = `<button class="btn plain" type="button" data-act="close">Close</button>`; }
   { const mb = body; if (!mb.querySelector(FOCUSABLE)) { mb.tabIndex = 0; mb.setAttribute("role", "region"); mb.setAttribute("aria-label", $("mTitle").textContent || "Details"); } }
+  sheetNet();
   $("overlay").hidden = false; if (keepToast) placeToast(); document.body.style.overflow = "hidden"; modalDirty = false; modalOnClose = opts.onClose || null; modalOnDiscard = opts.onDiscard || null; modalGate = null;
   body.scrollTop = 0;
   const f = m.querySelector("[autofocus]") || (!coarse && body.querySelector("input:not([type=hidden]):not([type=file]):not([readonly]),select,textarea"));
@@ -257,6 +291,14 @@ function openModal(html, opts = {}) {
   head.addEventListener("touchstart", e => { if (e.target.closest("button")) return; sy = e.touches[0].clientY; }, { passive: true });
   head.addEventListener("touchmove", e => { if (sy == null) return; m.style.transform = `translateY(${Math.max(0, e.touches[0].clientY - sy)}px)`; }, { passive: true });
   head.addEventListener("touchend", e => { if (sy == null) return; const dy = e.changedTouches[0].clientY - sy; sy = null; m.style.transform = ""; if (dy > 90) closeModal(); });
+}
+// offline while a sheet is open: the offline bar is behind the sheet, so the sheet says it too
+function sheetNet() {
+  const body = $("modal").querySelector(".mbody"); if (!body) return;
+  let n = body.querySelector(":scope > .sheetoff");
+  if (navigator.onLine) { if (n) n.remove(); return; }
+  if (!n) { n = document.createElement("p"); n.className = "sheetoff"; n.setAttribute("role", "status"); body.prepend(n); }
+  n.innerHTML = `${icon("offline")}<span><b>Offline.</b> Jobs, photos, payments and stage changes are saved on this device and upload later. Sending needs the internet.</span>`;
 }
 // bring a field into view in the sheet and put the cursor in it (a group of choices gets its first choice focused)
 function revealField(id) {
@@ -295,7 +337,10 @@ async function closeModal(force) {
   const keepToast = force && toastFresh(); if (keepToast) document.body.appendChild($("toast")); else if (!$("toast").hidden) hideToast();
   $("overlay").hidden = true; $("modal").innerHTML = ""; if (keepToast) placeToast(); modalDirty = false; modalGate = null; modalOnDiscard = null; document.body.style.overflow = "";
   const cb = modalOnClose; modalOnClose = null; if (cb) cb();
-  if (modalOpener && modalOpener.isConnected) { try { modalOpener.focus({ preventScroll: true }); } catch (e) { /* gone */ } } modalOpener = null;
+  if (modalOpener && modalOpener.isConnected) { try { modalOpener.focus({ preventScroll: true }); } catch (e) { /* gone */ } }
+  // closed by its own step (Save, a send, a pick): the screen is usually redrawn next, so focus settles once it is
+  if (force) { saveFocus = { until: Date.now() + 4000, key: modalOpenerKey }; setTimeout(settleFocus, 0); setTimeout(settleFocus, 400); }
+  modalOpener = null;
 }
 $("modal").addEventListener("input", e => { if (!e.target.closest("[data-nodirty]")) modalDirty = true; });
 // message boxes grow to fit their whole message (no scrolling inside a box): CSS field-sizing where the browser has
@@ -761,15 +806,15 @@ function dayChanged() {
   return false;
 }
 setInterval(dayChanged, 60000);
-window.addEventListener("offline", () => netState());
-window.addEventListener("online", async () => { netState(); if (!S.account) return; toast("Back online. Updating jobs…"); await flushQueue(); await reload(); netState(); route(true); });
+window.addEventListener("offline", () => { netState(); sheetNet(); });
+window.addEventListener("online", async () => { netState(); sheetNet(); if (!S.account) return; toast("Back online. Updating jobs…"); await flushQueue(); await reload(); netState(); route(true); });
 setInterval(() => { if (navigator.onLine && queueCache.length && !flushing && !uploadPaused) flushQueue(); }, 30000);
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 let deferredInstall = null;
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferredInstall = e; const b = document.getElementById("installBtn"); if (b) b.hidden = false; });
 
 // ================= routing =================
-const LEGAL = `<p class="legal">Shop Portal is private to Dale's Auto Body. Lien letters are drafts for Dale to review and sign. This is not legal advice. Kansas deadlines summarized November 2026 from K.S.A. 58-201 et seq., 8-1101 et seq., 60-1101 et seq. and Division of Vehicles forms.</p>`;
+const LEGAL = `<p class="legal">Shop Portal is private to Dale's Auto Body. Lien letters are drafts for Dale to review and sign. This is not legal advice. Deadlines follow Kansas lien law as of November 2026.<span class="cite">Sources: K.S.A. 58-201 et seq., 8-1101 et seq., 60-1101 et seq. and Division of Vehicles forms.</span></p>`;
 const TOP = ["home", "jobs", "money", "customers", "settings"];
 const TAB_OF = { home: "home", jobs: "jobs", job: "jobs", money: "money", liens: "money", lien: "money", customers: "customers", customer: "customers", settings: "settings", help: "settings" };
 const TITLES = { home: "Today", jobs: "Jobs", job: "Job", money: "Money Owed", customers: "Customers", customer: "Customer", liens: "Lien Cases", lien: "Lien Case", settings: "Settings", help: "Help" };
@@ -850,6 +895,7 @@ function route(keepScroll, fromNav) {
   navBar(views[view] ? view : "home", id);
   $("main").dataset.view = views[view] ? view : "home"; $("navbar").dataset.view = $("main").dataset.view;
   (views[view] || renderHome)();
+  renderedAt = Date.now();
   badges();
   document.title = `${TITLES[view] || "Today"} · Shop Portal`;
   if (restoring) { const y = restoring.y || 0; restoring = null; requestAnimationFrame(() => window.scrollTo(0, y)); return; }
@@ -857,6 +903,7 @@ function route(keepScroll, fromNav) {
   const show = !keepScroll && q.get("show"); const target = show && { in_progress: "lane-in_progress", unbilled: "unbH" }[show] && $({ in_progress: "lane-in_progress", unbilled: "unbH" }[show]);
   if (target) { window.scrollTo(0, 0); target.tabIndex = -1; const sec = target.closest("section") || target; requestAnimationFrame(() => { sec.scrollIntoView({ block: "start", behavior: "auto" }); target.focus({ preventScroll: true }); }); return; }
   if (!keepScroll) { window.scrollTo(0, 0); if (fromNav) $("main").focus({ preventScroll: true }); }
+  settleFocus();
 }
 const go = h => { if (location.hash === "#" + h) route(); else location.hash = h; };
 // tab bar: each tab remembers where you were; tapping the current tab goes back to its first screen
@@ -873,7 +920,7 @@ document.addEventListener("click", e => {
 const RECENT_KEY = "dab.recent.v1";
 const recentGet = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) || "[]") || []; } catch (e) { return []; } };
 const recentAdd = q => { q = q.trim(); if (q.length < 2) return; try { localStorage.setItem(RECENT_KEY, JSON.stringify([q, ...recentGet().filter(x => x.toLowerCase() !== q.toLowerCase())].slice(0, 6))); } catch (e) { /* storage blocked */ } };
-let searchHits = [], searchOn = 0;
+let searchHits = [], searchOn = 0, searchKbd = false;
 function searchResults(q) {
   q = q.trim().toLowerCase();
   if (q.length < 2) {
@@ -893,6 +940,7 @@ function searchResults(q) {
   return { title: "Results", hits: hits.slice(0, 12) };
 }
 function openSearch() {
+  searchKbd = false;
   openModal(`<h2>Search</h2>
     <div class="field"><label class="sr" for="sq">Search jobs, customers, cars and plates</label><div class="clearable"><input id="sq" type="search" enterkeyhint="search" placeholder="Name, car, plate or VIN" autocomplete="off" autofocus data-nodirty role="combobox" aria-expanded="true" aria-controls="sqList" aria-autocomplete="list"><button class="clearx" type="button" id="sqClear" aria-label="Clear search text" hidden>${icon("xcircle")}</button></div></div>
     <div id="sqRecent"></div>
@@ -905,11 +953,13 @@ function openSearch() {
   };
   const draw = () => {
     const q = val("sq"); const r = searchResults(q); searchHits = r.hits; searchOn = 0;
+    // the first result is marked as the Enter target only with a real keyboard (never on a touch screen's first look)
+    const mark = !!q && (searchKbd || !coarse);
     $("sqClear").hidden = !$("sq").value;
     $("sqList").innerHTML = (r.title && searchHits.length ? `<div class="srtitle" role="presentation">${esc(r.title)}</div>` : "") + (searchHits.length
-      ? `<div class="list">${searchHits.map((h, i) => `<a href="#${h.href}" class="srow ${i === 0 && q ? "on" : ""}" role="option" id="sqo${i}" aria-selected="${i === 0 && !!q}" data-act="close" data-q="1"><span style="min-width:0"><span class="k">${esc(h.kind)}</span><span style="display:block;font-weight:600">${esc(h.label)}</span>${h.sub ? `<span class="s">${esc(h.sub)}</span>` : ""}</span>${chev()}</a>`).join("")}</div>`
+      ? `<div class="list">${searchHits.map((h, i) => `<a href="#${h.href}" class="srow ${i === 0 && mark ? "on" : ""}" role="option" id="sqo${i}" aria-selected="${i === 0 && mark}" data-act="close" data-q="1"><span style="min-width:0"><span class="k">${esc(h.kind)}</span><span style="display:block;font-weight:600">${esc(h.label)}</span>${h.sub ? `<span class="s">${esc(h.sub)}</span>` : ""}</span>${chev()}</a>`).join("")}</div>`
       : q.trim().length >= 2 ? `<div class="empty">No results for “${esc(q)}”. Try part of a name, the last 4 digits of a phone number, or the VIN.</div>` : "");
-    $("sq").setAttribute("aria-activedescendant", searchHits.length && q ? "sqo0" : "");
+    $("sq").setAttribute("aria-activedescendant", searchHits.length && mark ? "sqo0" : "");
     drawRecent();
   };
   $("sq").addEventListener("input", draw);
@@ -918,7 +968,7 @@ function openSearch() {
   $("sq").addEventListener("keydown", e => {
     if (e.key === "Enter" && searchHits[searchOn]) { e.preventDefault(); recentAdd(val("sq")); const h = searchHits[searchOn].href; closeModal(true).then(() => go(h)); }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault(); if (!searchHits.length) return;
+      e.preventDefault(); searchKbd = true; if (!searchHits.length) return;
       searchOn = (searchOn + (e.key === "ArrowDown" ? 1 : -1) + searchHits.length) % searchHits.length;
       $("sqList").querySelectorAll(".srow").forEach((a, i) => { a.classList.toggle("on", i === searchOn); a.setAttribute("aria-selected", i === searchOn); });
       $("sq").setAttribute("aria-activedescendant", "sqo" + searchOn);
@@ -971,7 +1021,7 @@ function buildTasks() {
 // Plain to-dos are neutral: no coloured bar, a grey document or clock icon.
 const TASK_ICON = { urgent: "exclam", soon: "clock", good: "checkcircle", "": "clock" };
 function taskHtml(t) {
-  const btn = a => a.href ? `<a class="btn sm" href="#${a.href}">${esc(a.label)}</a>` : a.tel ? `<a class="btn sm ${a.primary ? "primary" : ""}" href="tel:${esc(a.tel.replace(/[^\d+]/g, ""))}">${icon("phone")}${esc(a.label)}</a>` : `<button class="btn sm" type="button" data-act="${a.act}" data-id="${a.id}" ${a.busy ? `data-busy="${esc(a.busy)}"` : ""}>${esc(a.label)}</button>`;
+  const btn = a => a.href ? `<a class="btn sm" href="#${a.href}">${esc(a.label)}</a>` : a.tel ? `<a class="btn sm ${a.primary ? "tinted" : ""}" href="tel:${esc(a.tel.replace(/[^\d+]/g, ""))}">${icon("phone")}${esc(a.label)}</a>` : `<button class="btn sm" type="button" data-act="${a.act}" data-id="${a.id}" ${a.busy ? `data-busy="${esc(a.busy)}"` : ""}>${esc(a.label)}</button>`;
   return `<div class="task ${t.cls}"><div class="t">${icon(t.icon || TASK_ICON[t.cls] || "clock")}<span>${esc(t.t)}</span></div><div class="s">${esc(t.s)}${t.chip ? ` <span class="chip ${t.chip.cls}">${esc(t.chip.txt)}</span>` : ""}</div>
     <div class="acts">${t.acts.map(btn).join("")}</div></div>`;
 }
@@ -985,7 +1035,7 @@ function renderHome() {
   const inShop = S.jobs.filter(j => j.status === "in_progress").length;
   const owed = S.jobs.filter(owes); const owedTotal = owed.reduce((a, j) => a + balance(j), 0);
   const unb = S.jobs.filter(unbilled);
-  const old = owed.filter(j => (ageDays(j) ?? 0) > 90);
+  const late = owed.filter(overdue); // 30+ days: the same count as the red number on the Money tab
   const big = document.documentElement.classList.contains("big");
   const draft = draftGet();
   const summary = [T.length ? plural(T.length, "thing") + (T.length === 1 ? " needs" : " need") + " you" : "Nothing needs you", plural(inShop, "car") + " in the shop"].join(" · ");
@@ -1006,7 +1056,7 @@ function renderHome() {
             <a class="row" href="#jobs?show=in_progress"><span class="lead">${icon("car")}<span class="t">In the shop</span></span>${chev(`<span class="v strong">${inShop}</span>`)}</a>
             <a class="row" href="#money"><span class="lead">${icon("money")}<span class="t">Owed to you</span></span>${chev(`<span class="v strong num">${money(owedTotal)}</span>`)}</a>
             <a class="row" href="#money?show=unbilled"><span class="lead">${icon("doc")}<span class="t">Not invoiced yet</span></span>${chev(`<span class="v strong">${unb.length}</span>`)}</a>
-            <a class="row" href="#money?age=b90"><span class="lead">${icon(old.length ? "exclam" : "clock")}<span class="t">Over 90 days unpaid</span></span>${chev(`<span class="v strong" ${old.length ? 'style="color:var(--red)"' : ""}>${old.length}</span>`)}</a>
+            <a class="row" href="#money?age=late"><span class="lead">${icon(late.length ? "exclam" : "clock")}<span class="t">Overdue (30+\u00a0days)</span></span>${chev(`<span class="v strong" ${late.length ? 'style="color:var(--red)"' : ""}>${late.length}</span>`)}</a>
           </div></section>
         ${!big && !tipOff && !sysTextLarge() ? `<div class="tip"><div><div class="t">Text hard to read?</div><div class="hint">Turn on Larger Text to make every word and button bigger. It's also in Settings.</div></div><button class="iconbtn" type="button" data-act="tip-off" aria-label="Dismiss tip">${icon("close")}</button><div class="acts"><button class="btn sm" type="button" data-act="big-text">Turn On Larger Text</button></div></div>` : ""}
       </div>
@@ -1015,27 +1065,32 @@ function renderHome() {
 
 // ================= JOBS =================
 const JOB_GROUPS = [
-  { key: "estimate", title: "Estimates", hint: "Waiting for approval.", f: j => j.status === "estimate" },
+  { key: "estimate", title: "Estimates", hint: "Prices you've worked up. Work hasn't started.", f: j => j.status === "estimate" },
   { key: "in_progress", title: "In Shop", hint: "Being worked on now.", f: j => j.status === "in_progress" },
   { key: "done", title: "Work Done", hint: "Ready to invoice.", f: j => j.status === "done" },
   { key: "invoiced", title: "Invoiced", hint: "Waiting on payment.", f: j => j.status === "invoiced" }
 ];
+// an estimate's row: not sent yet → Send Estimate…; approved → Car's Here: Start Work; sent and waiting → nothing
+// extra (the row opens the job). Start Work has one name everywhere: Car's Here: Start Work.
+const estState = j => j.approved_at ? "approved" : activeLink(j) ? "sent" : "unsent";
+const EST_CHIP = { unsent: `<span class="chip wait">Not Sent</span>`, sent: () => `<span class="chip up">${icon("clock")}Sent · Waiting</span>`, approved: () => `<span class="chip done">${icon("check")}Approved</span>` };
+const estChip = j => { const k = estState(j); return k === "unsent" ? EST_CHIP.unsent : EST_CHIP[k](); };
+const ROW_EST_ACTION = { unsent: { label: "Send Estimate…", act: "cust-link", busy: "Opening…" }, approved: { label: "Car's Here: Start Work", act: "stage-start" }, sent: null };
 const CARD_ACTION = {
-  estimate: { label: "Start Work", act: "stage-start" }, // an approved estimate says "Car's Here: Start Work" (see jobCard)
   in_progress: { label: "Mark Work Done…", act: "stage-done" },
   done: { label: "Create Invoice…", act: "stage-invoice" },
   invoiced: { label: "Add Payment…", act: "pay" }
 };
 function jobCard(j, byCar) {
-  const c = cust(j.customer_id); const ph = jobPhotos(j)[0]; const a = CARD_ACTION[j.status];
+  const c = cust(j.customer_id); const ph = jobPhotos(j)[0]; const a = j.status === "estimate" ? ROW_EST_ACTION[estState(j)] : CARD_ACTION[j.status];
   const work = workText(j);
   const amt = +j.amount ? `<span class="num">${j.status === "invoiced" ? money(balance(j)) + " owed" : money(j.amount)}</span>` : "";
   return `<div class="jrow" data-href="job/${j.id}">
     <div class="jthumb">${ph ? `<img data-photo="${ph.id}" alt="">` : icon("car")}</div>
     <div class="jmain" style="min-width:0"><a class="jname" href="#job/${j.id}">${esc(byCar ? vehicleText(j) : c?.name || "No customer")}</a><div class="jcar">${esc(byCar ? work || STAGE_LABEL[j.status] : vehicleText(j))}</div>${!byCar && work ? `<div class="jwork">${esc(work)}</div>` : ""}
-      <div class="jmeta">${amt}${j._pending ? `<span class="chip ${j._error ? "over" : "soon"}">${j._error ? icon("exclam") + "Couldn't upload" : icon("clock") + "Waiting to upload"}</span>` : j.status === "estimate" && j.approved_at ? `<span class="chip done">${icon("check")}Approved</span>` : j.status === "invoiced" || j.status === "paid" ? stageChip(j) : ""}</div></div>
+      <div class="jmeta">${amt}${j._pending ? `<span class="chip ${j._error ? "over" : "soon"}">${j._error ? icon("exclam") + "Couldn't upload" : icon("clock") + "Waiting to upload"}</span>` : j.status === "estimate" ? estChip(j) : j.status === "invoiced" || j.status === "paid" ? stageChip(j) : ""}</div></div>
     ${chev()}
-    ${a && !j._pending ? `<button class="btn sm jgo" type="button" data-act="${a.act}" data-id="${j.id}">${j.status === "estimate" && j.approved_at ? "Car's Here: Start Work" : a.label}</button>` : ""}
+    ${a && !j._pending ? `<button class="btn sm jgo" type="button" data-act="${a.act}" data-id="${j.id}"${a.busy ? ` data-busy="${a.busy}"` : ""}>${a.label}</button>` : ""}
   </div>`;
 }
 function jobRows(list, empty, byCar) {
@@ -1069,7 +1124,7 @@ function linkStatus(j) {
 const linkStatusHtml = j => { const ls = linkStatus(j); return ls ? `<div class="linkstat ${ls.seen ? "seen" : ""}">${icon(ls.seen ? "checkcircle" : "link")}<span>${esc(ls.text)}</span></div>` : ""; };
 function nextJobAction(j) {
   // before a link exists nothing has been sent, so the step is sending it; after that, they're the ones who act
-  if (j.status === "estimate" && !j.approved_at) { const sent = activeLink(j); return { title: sent ? "Waiting on the customer" : "Send the Estimate", label: sent ? "Send Estimate Again…" : "Send Estimate…", act: "cust-link", busy: "Opening…", second: { label: "Start Work", act: "stage-start" }, help: sent ? "They can approve it from the link. When you start the work, tap Start Work." : "Send the estimate so they can approve it. When you start the work, tap Start Work." }; }
+  if (j.status === "estimate" && !j.approved_at) { const sent = activeLink(j); return { title: sent ? "Waiting on the customer" : "Send the Estimate", label: sent ? "Send Estimate Again…" : "Send Estimate…", act: "cust-link", busy: "Opening…", second: { label: "Car's Here: Start Work", act: "stage-start" }, help: sent ? "They can approve it from the link. When the car is here and you're starting on it, tap Car's Here: Start Work." : "Send the estimate so they can approve it. When the car is here and you're starting on it, tap Car's Here: Start Work." }; }
   // approved: same advice as Today. Call them to bring it in, then Start Work once the car is here
   if (j.status === "estimate") { const c = cust(j.customer_id); return c?.phone
     ? { title: "Approved. Call them to bring it in", label: `Call ${c.name.split(" ")[0]}`, tel: c.phone, second: { label: "Car's Here: Start Work", act: "stage-start" }, help: "Set a day for the car to come in. When it's here and you're starting on it, tap Car's Here: Start Work." }
@@ -1085,6 +1140,9 @@ function trackHtml(j) {
   return `<div class="trackwrap"><ol class="track" aria-label="Job progress">${STAGES.map((s, i) => `<li class="${i < idx || j.status === "paid" ? "done" : i === idx ? "now" : ""}" ${i === idx ? 'aria-current="step"' : ""}><span class="dot" aria-hidden="true">${i < idx || j.status === "paid" ? "✓" : i + 1}</span><span class="tl">${s.label.split(" ").map(w => `<span class="w">${w}</span>`).join(" ")}</span>${i < idx || j.status === "paid" ? '<span class="sr">(done)</span>' : ""}</li>`).join("")}</ol></div>`;
 }
 const telHref = p => "tel:" + String(p || "").replace(/[^\d+]/g, "");
+// one label/value row: a short value stays on the label's line (trailing); a long one (opts.long, or text over
+// 24 characters, like a long car or name) goes under the label, left-aligned
+const kvRow = (label, html, opts = {}) => { const long = opts.long ?? String(opts.text || "").length > 24; return `<dt${long ? ' class="long"' : ""}>${esc(label)}</dt><dd${long ? ' class="long"' : ""}>${html}</dd>`; };
 function renderJob(id) {
   const j = jobById(id);
   if (!j) { $("main").innerHTML = `<div class="allclear"><div class="ok"><span>This job isn't here anymore.</span></div><div class="hint">It may have been deleted on another device.</div><a class="btn" href="#jobs">Show All Jobs</a></div>`; return; }
@@ -1123,7 +1181,7 @@ function renderJob(id) {
       ${owes(j) ? `<button class="row" type="button" data-act="remind" data-id="${j.id}"><span class="lead">${icon("message", "icon tint")}<span style="min-width:0"><span class="t">Send Reminder…</span><span class="s" style="display:block">${j.last_reminded_on ? "Last sent " + esc(K.fmt(K.D(j.last_reminded_on))) : "No reminder sent yet"}</span></span></span>${chev()}</button>` : ""}
       ${c?.phone && !nx?.tel ? `<a class="row" href="${esc(telHref(c.phone))}"><span class="lead">${icon("phone", "icon tint")}<span style="min-width:0"><span class="t">Call ${esc(c.name.split(" ")[0])}</span><span class="s selectable" style="display:block">${esc(c.phone)}</span></span></span>${chev()}</a>` : ""}
       ${lien ? `<a class="row" href="#lien/${lien.id}"><span class="lead">${icon("doc", "icon tint")}<span class="t">Lien Case</span></span>${chev('<span class="chip over">Open</span>')}</a>` : anyLien ? `<a class="row" href="#lien/${anyLien.id}"><span class="lead">${icon("doc", "icon tint")}<span class="t">Lien Case</span></span>${chev('<span class="chip done">Closed</span>')}</a>` : ""}
-      ${owes(j) && !lien ? `<button class="row" type="button" data-act="start-lien" data-id="${j.id}"><span class="lead">${icon("doc", "icon tint")}<span class="t">Start Lien Case…</span></span>${chev()}</button>` : ""}
+      ${overdue(j) && !lien ? `<button class="row" type="button" data-act="start-lien" data-id="${j.id}"><span class="lead">${icon("doc", "icon tint")}<span class="t">Start Lien Case…</span></span>${chev()}</button>` : ""}
     </div>
     <div class="twocol">
       <section class="group" aria-labelledby="moneyH"><h2 class="ghead" id="moneyH">Money</h2>
@@ -1137,11 +1195,11 @@ function renderJob(id) {
         </div></section>
       <section class="group" aria-labelledby="detH"><h2 class="ghead" id="detH">Details</h2>
         <div class="box"><dl class="kv">
-          <dt>Customer</dt><dd>${c ? `<a href="#customer/${c.id}">${esc(c.name)}</a>` : "None"}</dd>
-          ${j.kind === "property" ? `<dt>Address</dt><dd>${esc(p.address || "—")}</dd><dt>County</dt><dd>${esc(p.county || "—")}</dd>`
-          : `<dt>${j.kind === "equipment" ? "Equipment" : "Car"}</dt><dd>${esc([v.year, v.make, v.model].filter(Boolean).join(" ") || "—")}</dd><dt>${j.kind === "equipment" ? "Serial" : "VIN"}</dt><dd class="mono">${esc(v.vin || "—")}</dd><dt>Plate</dt><dd>${esc(v.plate || "—")}</dd>`}
-          <dt>Work</dt><dd>${work ? esc(work) : `<span style="color:var(--label-2)">Not described yet</span>`}${j.description ? `<div class="small">${esc(j.description)}</div>` : ""}</dd>
-          ${j.insurance && (j.insurance.insurer || j.insurance.claim) ? `<dt>Insurance</dt><dd>${esc([j.insurance.insurer, j.insurance.claim && "Claim #" + j.insurance.claim].filter(Boolean).join(" · "))}${j.insurance.adjuster ? `<div class="small">Adjuster: ${esc([j.insurance.adjuster, j.insurance.adjuster_phone].filter(Boolean).join(" · "))}</div>` : ""}${+j.insurance.deductible ? `<div class="small">Deductible: ${money(j.insurance.deductible)}</div>` : ""}</dd>` : ""}
+          ${kvRow("Customer", c ? `<a href="#customer/${c.id}">${esc(c.name)}</a>` : "None", { text: c?.name })}
+          ${j.kind === "property" ? `${kvRow("Address", esc(p.address || "—"), { long: !!p.address })}<dt>County</dt><dd>${esc(p.county || "—")}</dd>`
+          : `${kvRow(j.kind === "equipment" ? "Equipment" : "Car", esc([v.year, v.make, v.model].filter(Boolean).join(" ") || "—"), { text: [v.year, v.make, v.model].filter(Boolean).join(" ") })}<dt class="vin">${j.kind === "equipment" ? "Serial" : "VIN"}</dt><dd class="mono vin">${esc(v.vin || "—")}</dd><dt>Plate</dt><dd>${esc(v.plate || "—")}</dd>`}
+          <dt class="long">Work</dt><dd class="long">${work ? esc(work) : `<span style="color:var(--label-2)">Not described yet</span>`}${j.description ? `<div class="small">${esc(j.description)}</div>` : ""}</dd>
+          ${j.insurance && (j.insurance.insurer || j.insurance.claim) ? `<dt class="long">Insurance</dt><dd class="long">${esc([j.insurance.insurer, j.insurance.claim && "Claim #" + j.insurance.claim].filter(Boolean).join(" · "))}${j.insurance.adjuster ? `<div class="small">Adjuster: ${esc([j.insurance.adjuster, j.insurance.adjuster_phone].filter(Boolean).join(" · "))}</div>` : ""}${+j.insurance.deductible ? `<div class="small">Deductible: ${money(j.insurance.deductible)}</div>` : ""}</dd>` : ""}
           ${j.completed_on ? `<dt>Work done</dt><dd>${esc(K.fmt(K.D(j.completed_on)))}</dd>` : ""}${j.invoiced_on ? `<dt>Invoiced</dt><dd>${esc(K.fmt(K.D(j.invoiced_on)))}</dd>` : ""}
         </dl><div><button class="btn" type="button" data-act="edit-job" data-id="${j.id}">${icon("pencil")}Edit Details…</button></div></div></section>
     </div>
@@ -1191,10 +1249,10 @@ function newJob(preCustomerId) {
       <div class="sugg" id="ajSugg" hidden></div>
       <div id="ajPicked">${pc ? ajPickedHtml(pc) : ""}</div></div>
     <div class="field" id="ajPhoneField" ${pc ? "hidden" : ""}><label for="ajPhone">Phone <span class="opt">(optional)</span></label><input id="ajPhone" type="tel" inputmode="tel" autocomplete="tel" enterkeyhint="next" value="${sv("ajPhone")}" placeholder="(913) 555-0100"></div>
-    <div class="field carfields" id="ajCarF"><span class="flabel req" id="ajCarL">Car</span>
+    <fieldset class="fgroup carfields" id="ajCarF"><legend class="grouplabel" id="ajCarL">Car</legend>
       <div class="grid three"><div class="field"><label for="ajYear">Year <span class="opt">(optional)</span></label><input id="ajYear" inputmode="numeric" maxlength="4" autocomplete="off" enterkeyhint="next" value="${esc(dc.year)}" placeholder="2014"></div>
-        <div class="field"><label for="ajMake">Make</label><input id="ajMake" autocomplete="off" autocapitalize="words" enterkeyhint="next" value="${esc(dc.make)}" placeholder="Ford"></div>
-        <div class="field"><label for="ajModel">Model</label><input id="ajModel" autocomplete="off" autocapitalize="words" enterkeyhint="next" value="${esc(dc.model)}" placeholder="F-150"></div></div></div>
+        <div class="field"><label class="req" for="ajMake">Make</label><input id="ajMake" autocomplete="off" autocapitalize="words" enterkeyhint="next" aria-required="true" value="${esc(dc.make)}" placeholder="Ford"></div>
+        <div class="field"><label class="req" for="ajModel">Model</label><input id="ajModel" autocomplete="off" autocapitalize="words" enterkeyhint="next" aria-required="true" value="${esc(dc.model)}" placeholder="F-150"></div></div></fieldset>
     <div class="field"><label for="ajWork">Work needed <span class="opt">(optional)</span></label><input id="ajWork" placeholder="Like rear bumper and paint" enterkeyhint="next" value="${sv("ajWork")}">
       <div class="chips" role="group" aria-label="Add common work">${WORK_CHIPS.map(w => `<button type="button" class="chipbtn" data-ajchip="${esc(w)}">${icon("plus")}${esc(w)}</button>`).join("")}</div></div>
     <div class="field"><label for="ajAmt">Price <span class="opt">(optional)</span></label>${moneyInput("ajAmt", draft?.f?.ajAmt ? parseMoney(draft.f.ajAmt) : "")}<div class="hint">Leave it blank if you don't know yet.</div></div>
@@ -1215,7 +1273,7 @@ function newJob(preCustomerId) {
     <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit" data-busy="Saving…">Save</button></div>
   </div></form>`, { onDiscard: draftClear });
   if (draft) modalDirty = true;
-  gateSave([{ id: "ajHere", ok: () => !!AJ.start, msg: "Pick Estimate or In Shop." }, { id: "ajName", ok: () => !!val("ajName"), msg: "Enter the customer's name." }, { id: "ajMake", focus: "ajMake", ok: () => !!(val("ajMake") || val("ajModel") || val("ajVin")), msg: "Enter the car's make and model, like Ford F-150.", clear: () => fieldErr("ajMake", "") }]);
+  gateSave([{ id: "ajHere", ok: () => !!AJ.start, msg: "Pick Estimate or In Shop." }, { id: "ajName", ok: () => !!val("ajName"), msg: "Enter the customer's name." }, { id: "ajMake", ok: () => !!val("ajMake"), msg: "Enter the car's make, like Ford." }, { id: "ajModel", ok: () => !!val("ajModel"), msg: "Enter the car's model, like F-150." }]);
   const name = $("ajName"), sugg = $("ajSugg");
   name.addEventListener("input", () => {
     if (AJ.customerId) return;
@@ -1257,7 +1315,8 @@ async function saveNewJob(btn) {
   if (!AJ.start) { fieldErr("ajHere", "Pick Estimate or In Shop."); ok = false; } else fieldErr("ajHere", "");
   if (!nm) { fieldErr("ajName", "Enter the customer's name."); ok = false; } else fieldErr("ajName", "");
   if (!AJ.customerId && !phoneOk(phone)) { fieldErr("ajPhone", "Enter a 10-digit phone number, or leave it blank."); ok = false; } else fieldErr("ajPhone", "");
-  if (!car.make && !car.model && !vin.value) { fieldErr("ajMake", "Enter the car's make and model, like Ford F-150."); ok = false; } else fieldErr("ajMake", "");
+  if (!car.make) { fieldErr("ajMake", "Enter the car's make, like Ford."); ok = false; } else fieldErr("ajMake", "");
+  if (!car.model) { fieldErr("ajModel", "Enter the car's model, like F-150."); ok = false; } else fieldErr("ajModel", "");
   if (car.year && (!/^\d{4}$/.test(car.year) || +car.year < 1900 || +car.year > new Date().getFullYear() + 1)) { fieldErr("ajYear", "Use a 4-digit year, like 2014."); ok = false; } else fieldErr("ajYear", "");
   if (Number.isNaN(amt)) { fieldErr("ajAmt", "Enter a dollar amount like 1250 or 1250.50, or leave it blank."); ok = false; } else fieldErr("ajAmt", "");
   if (!vin.ok) { $("modal").querySelector("details.more").open = true; fieldErr("ajVin", vin.msg); ok = false; }
@@ -1287,8 +1346,9 @@ async function saveNewJob(btn) {
     catch (ex) { toast("Unable to save on this device: " + friendly(ex)); return; }
     draftClear();
     await closeModal(true); go("job/" + jobId);
-    if (navigator.onLine) { await flushQueue(); route(true); if (jobById(jobId) && !jobById(jobId)._pending) toast("Job saved.", null, { ok: true }); }
-    else toast("Job saved on this device. It uploads when you're back online.", null, { ok: true });
+    const who = customer ? customer.name : cust(customerId)?.name || "";
+    if (navigator.onLine) { await flushQueue(); route(true); if (jobById(jobId) && !jobById(jobId)._pending) toast(who ? `Job saved for ${who}.` : "Job saved.", null, { ok: true, jobId }); }
+    else toast(`Job${who ? " for " + who : ""} saved on this device. It uploads when you're back online.`, null, { ok: true, jobId });
   });
 }
 function addPhotoToJob(j, files) {
@@ -1336,6 +1396,7 @@ function photoBox(j, pending) {
 // ---- edit job ----
 function editJob(j, focusId) {
   const v = j.vehicle || {}, p = j.property || {};
+  const carReq = j.kind !== "property" && j.kind !== "equipment"; // a car needs its make and model, the same as New Job
   const O = '<span class="opt">(optional)</span>';
   openModal(`<form id="ejForm" novalidate><div style="display:grid;gap:18px"><h2>Edit Job</h2>
     <div class="grid">
@@ -1343,10 +1404,10 @@ function editJob(j, focusId) {
         <div id="ejCustPick" hidden><div class="clearable"><input id="ejCustQ" type="search" placeholder="Name or phone" autocomplete="off" aria-label="Find a customer" data-nodirty><button class="clearx" type="button" id="ejCustClr" aria-label="Clear search text" hidden>${icon("xcircle")}</button></div>
           <div class="pickl" id="ejCustList" role="listbox" aria-labelledby="ejCustL" style="margin-top:8px"></div><div class="empty" id="ejCustNone" hidden>No customers match. Try part of the name or the last 4 digits of the phone number.</div>
           <div><button class="linkbtn" type="button" id="ejCustKeep">Keep ${esc(cust(j.customer_id)?.name || "No customer")}</button></div></div></div>
-      ${j.kind !== "property" ? `<div class="field wide carfields"><span class="flabel">${j.kind === "equipment" ? "Equipment" : "Car"}</span>
+      ${j.kind !== "property" ? `<fieldset class="fgroup carfields field wide"><legend class="grouplabel">${j.kind === "equipment" ? "Equipment" : "Car"}</legend>
         <div class="grid three"><div class="field"><label for="ejYear">Year ${O}</label><input id="ejYear" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(v.year || "")}" placeholder="2014"></div>
-        <div class="field"><label for="ejMake">Make</label><input id="ejMake" autocapitalize="words" autocomplete="off" value="${esc(v.make || "")}" placeholder="Ford"></div>
-        <div class="field"><label for="ejModel">Model</label><input id="ejModel" autocapitalize="words" autocomplete="off" value="${esc(v.model || "")}" placeholder="F-150"></div></div></div>
+        <div class="field"><label ${carReq ? 'class="req"' : ""} for="ejMake">Make${carReq ? "" : " " + O}</label><input id="ejMake" autocapitalize="words" autocomplete="off" ${carReq ? 'aria-required="true"' : ""} value="${esc(v.make || "")}" placeholder="Ford"></div>
+        <div class="field"><label ${carReq ? 'class="req"' : ""} for="ejModel">Model${carReq ? "" : " " + O}</label><input id="ejModel" autocapitalize="words" autocomplete="off" ${carReq ? 'aria-required="true"' : ""} value="${esc(v.model || "")}" placeholder="F-150"></div></div></fieldset>
         <div class="field"><label for="ejPlate">Plate ${O}</label><input id="ejPlate" autocapitalize="characters" value="${esc(v.plate || "")}"></div>
         <div class="field wide"><label for="ejVin">${j.kind === "equipment" ? "Serial number" : "VIN"} ${O}</label><input id="ejVin" value="${esc(v.vin || "")}" autocapitalize="characters" spellcheck="false" autocomplete="off"></div>`
       : `<div class="field wide"><label class="req" for="ejAddr">Property address</label><input id="ejAddr" autocomplete="street-address" value="${esc(p.address || "")}"></div>
@@ -1366,7 +1427,8 @@ function editJob(j, focusId) {
       <div class="field"><label for="ejDed">Deductible ${O}</label>${moneyInput("ejDed", j.insurance?.deductible ?? "")}</div>
     </div>
     <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
-  gateSave([{ id: "ejAddr", ok: () => !$("ejAddr") || !!val("ejAddr"), msg: "Enter the property address." }]);
+  gateSave([{ id: "ejAddr", ok: () => !$("ejAddr") || !!val("ejAddr"), msg: "Enter the property address." },
+    { id: "ejMake", ok: () => !carReq || !!val("ejMake"), msg: "Enter the car's make, like Ford." }, { id: "ejModel", ok: () => !carReq || !!val("ejModel"), msg: "Enter the car's model, like F-150." }]);
   // customer: a row with the picked name (wraps) and Change; Change opens a searchable list right here in the sheet
   const custRow = () => { const c = cust($("ejCust").value); $("ejCustRow").innerHTML = c ? pickedRow(c, "ej-cust-change", 'aria-label="Change customer"') : `<div class="picked"><span class="pk-main"><span class="pk-name" style="color:var(--label-2)">No customer</span></span><button class="linkbtn" type="button" data-act="ej-cust-change">Pick</button></div>`; };
   const custList = () => { const q = val("ejCustQ").toLowerCase(), d = q.replace(/\D/g, ""); $("ejCustClr").hidden = !q;
@@ -1395,6 +1457,7 @@ function editJob(j, focusId) {
     if ($("ejVin")) { const r = vinCheck(val("ejVin")); if (!r.ok) { fieldErr("ejVin", r.msg); ok = false; } vin = r.value || ""; }
     if ($("ejYear") && val("ejYear") && (!/^\d{4}$/.test(val("ejYear")) || +val("ejYear") < 1900 || +val("ejYear") > new Date().getFullYear() + 1)) { fieldErr("ejYear", "Use a 4-digit year, like 2014."); ok = false; }
     if ($("ejAddr") && !val("ejAddr")) { fieldErr("ejAddr", "Enter the property address."); ok = false; }
+    if (carReq) { if (!val("ejMake")) { fieldErr("ejMake", "Enter the car's make, like Ford."); ok = false; } else fieldErr("ejMake", ""); if (!val("ejModel")) { fieldErr("ejModel", "Enter the car's model, like F-150."); ok = false; } else fieldErr("ejModel", ""); }
     const ded = parseMoney(val("ejDed")); if (Number.isNaN(ded)) { fieldErr("ejDed", "Enter a dollar amount like 500, or leave it blank."); ok = false; } else fieldErr("ejDed", "");
     if (!phoneOk(val("ejAdjPh"))) { fieldErr("ejAdjPh", "Enter a 10-digit phone number, or leave it blank."); ok = false; } else fieldErr("ejAdjPh", "");
     if ($("ejDone") && !dateRule("ejDone", { required: true })) ok = false;
@@ -1443,12 +1506,12 @@ async function setStage(j, row, msg, undoRow, undoLabel = "Undo") {
     if (!now || (now.status !== row.status && !(now.status === "paid" && ["done", "invoiced"].includes(row.status)))) { toast("That job has changed since, so there's nothing to undo."); return; }
     const r2 = await jobUpdate(now, undoRow);
     if (r2.error) return toast(friendly(r2.error));
-    if (!r2.queued) await reload(); route(true); toast(`Undone. Back to ${STAGE_LABEL[before.status]}.`);
+    if (!r2.queued) await reload(); route(true); toast(`Undone. ${jobRef(now)} is back to ${STAGE_LABEL[before.status]}.`, null, { jobId: j.id });
   };
-  if (r.queued) { route(true); if (row.status !== "paid" && jobById(j.id)?.status === "paid") msg = msg.replace(/\..*$/, ".") + " It was already paid in full, so it's marked Paid."; toast(msg + " It uploads when you're online.", { label: undoLabel, run: () => unqueue(r.qid, undoRow ? onlineUndo : null) }, { ok: true }); return true; }
+  if (r.queued) { route(true); if (row.status !== "paid" && jobById(j.id)?.status === "paid") msg = msg.replace(/\..*$/, ".") + " It was already paid in full, so it's marked Paid."; toast(msg + " It uploads when you're online.", { label: undoLabel, run: () => unqueue(r.qid, undoRow ? onlineUndo : null) }, { ok: true, jobId: j.id }); return true; }
   await reload(); route(true);
   if (row.status !== "paid" && jobById(j.id)?.status === "paid") msg = msg.replace(/\..*$/, ".") + " It was already paid in full, so it's marked Paid.";
-  toast(msg, undoRow ? { label: undoLabel, run: onlineUndo } : null, { ok: true });
+  toast(msg, undoRow ? { label: undoLabel, run: onlineUndo } : null, { ok: true, jobId: j.id });
   return true;
 }
 function stageDone(j) {
@@ -1458,7 +1521,7 @@ function stageDone(j) {
   gateSave([pickDate("sdDate")]);
   $("sdForm").addEventListener("submit", async e => {
     e.preventDefault(); if (!dateRule("sdDate", { required: true })) return;
-    await busy(e.submitter, async () => { if (await setStage(j, { status: "done", completed_on: val("sdDate") }, "Work done. Next, create the invoice.", { status: "in_progress", completed_on: null }, "Undo Work Done")) closeModal(true); });
+    await busy(e.submitter, async () => { if (await setStage(j, { status: "done", completed_on: val("sdDate") }, `Work done on ${jobRef(j)}. Next, create the invoice.`, { status: "in_progress", completed_on: null }, "Undo Work Done")) closeModal(true); });
   });
 }
 function stageInvoice(j) {
@@ -1491,7 +1554,7 @@ function stageInvoice(j) {
       const row = { status: "invoiced", amount: amt, invoiced_on: val("siDate"), completed_on: j.completed_on || val("siDate") };
       // Text Invoice opens the Send Invoice sheet next; its "Invoice created / Undo" bar waits until that sheet closes
       if (how === "text") toastHold = [];
-      const saved = await setStage(j, row, "Invoice created. It's in Money Owed until it's paid.", { status: "done", invoiced_on: null, amount: j.amount ?? null }, "Undo Invoice");
+      const saved = await setStage(j, row, `Invoice created for ${jobRef(j)}. It's in Money Owed until it's paid.`, { status: "done", invoiced_on: null, amount: j.amount ?? null }, "Undo Invoice");
       const held = toastHold || []; toastHold = null; const flush = () => held.forEach(a => toast(...a));
       if (!saved) { flush(); if (pw) pw.close(); $("modal").querySelectorAll(".choice").forEach(b => b.disabled = false); return; }
       await closeModal(true);
@@ -1507,7 +1570,7 @@ async function stageBack(j) {
   const prev = STAGES[idx - 1].k;
   const row = { status: prev }; if (j.status === "done") row.completed_on = null; if (j.status === "invoiced") row.invoiced_on = null;
   const fwd = { status: j.status }; if (j.status === "done") fwd.completed_on = j.completed_on; if (j.status === "invoiced") fwd.invoiced_on = j.invoiced_on;
-  await setStage(j, row, `Moved back to ${STAGE_LABEL[prev]}.`, fwd, "Undo Move Back");
+  await setStage(j, row, `${jobRef(j)} moved back to ${STAGE_LABEL[prev]}.`, fwd, "Undo Move Back");
 }
 async function deleteJob(j) {
   if (openLien(j.id)) { await confirmBox({ title: "Close the Lien Case First", body: "This job has an open lien case. Open the lien case and tap Close Case, then you can delete the job.", ok: "OK", cancel: "" }); return; }
@@ -1540,17 +1603,24 @@ function payPick() {
   $("ppSearch").addEventListener("input", filt);
   $("ppClear").addEventListener("click", () => { $("ppSearch").value = ""; filt(); $("ppSearch").focus(); });
 }
-function payModal(j) {
+// picked from the Add Payment list: Back (leading) returns to the list instead of Cancel; Esc or a swipe still cancels
+function payBack() {
+  const lead = $("modal").querySelector(".sh-lead"); if (!lead) return;
+  lead.innerHTML = `<button class="btn plain shback" type="button" data-act="pay-back">${icon("back")}Back</button>`;
+  lead.firstElementChild.setAttribute("aria-label", "Back to the job list");
+}
+function payModal(j, opts = {}) {
   const deposit = ["estimate", "in_progress"].includes(j.status);
   if (!(+j.amount > 0)) {
     openModal(`<form id="pfAmtForm" novalidate><div style="display:grid;gap:18px"><h2>Add Price</h2><div class="mtitle-sub">${esc(jobName(j))}</div><div class="hint">Enter the full price of the job first, so the app knows what's left to pay.</div>
       <div class="field"><label class="req" for="pfTotal">Price of the job</label>${moneyInput("pfTotal")}</div>
       <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Next</button></div></div></form>`);
+    if (opts.fromPick) payBack();
     gateSave([{ id: "pfTotal", ok: () => !!val("pfTotal"), msg: "Enter the price, like 1250 or 1250.50." }]);
     $("pfAmtForm").addEventListener("submit", async e => {
       e.preventDefault(); const t = parseMoney(val("pfTotal"));
       if (t == null || Number.isNaN(t) || t <= 0) return fieldErr("pfTotal", "Enter the price, like 1250 or 1250.50.");
-      await busy(e.submitter, async () => { const r = await jobUpdate(j, { amount: t }); if (r.error) return toast(friendly(r.error)); if (!r.queued) await reload(); await closeModal(true); payModal(jobById(j.id)); });
+      await busy(e.submitter, async () => { const r = await jobUpdate(j, { amount: t }); if (r.error) return toast(friendly(r.error)); if (!r.queued) await reload(); await closeModal(true); payModal(jobById(j.id), opts); });
     });
     return;
   }
@@ -1558,23 +1628,28 @@ function payModal(j) {
   openModal(`<form id="pfForm" novalidate><div style="display:grid;gap:18px"><h2>Add Payment</h2>
     <div class="mtitle-sub">${esc(jobName(j))} · ${deposit ? `<b class="num">${money(bal)}</b> owed on the price of <span class="num">${money(j.amount)}</span>. Not invoiced yet, so a payment now counts as a deposit.` : `<b class="num">${money(bal)}</b> still owed (total <span class="num">${money(j.amount)}</span>)`}</div>
     <div class="field"><label class="req" for="pfAmt">Amount paid</label>
-      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start"><div style="flex:1 1 10rem;display:grid;gap:6px;min-width:0">${moneyInput("pfAmt")}<div class="fmsg" id="pfAmt-err" role="alert"></div></div><button class="btn tinted" type="button" id="pfAll">${icon("check")}Paid in Full · <span class="num">${money(bal)}</span></button></div></div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start"><div style="flex:1 1 10rem;display:grid;gap:6px;min-width:0">${moneyInput("pfAmt", "", 'aria-describedby="pfLeft"')}<div class="fmsg" id="pfAmt-err" role="alert"></div><div class="hint" id="pfLeft" aria-live="polite"></div></div><button class="btn bordered" type="button" id="pfAll"><span class="tok nowrap">Fill In Full Amount</span> · ${money(bal)}</button></div></div>
     <div class="field"><span class="flabel req" id="pfHowL">Paid with</span><div class="chips" role="radiogroup" aria-labelledby="pfHowL" id="pfHow">${Object.entries(METHODS).map(([k, t]) => `<button type="button" class="chipbtn" role="radio" data-method="${k}" aria-checked="false"><span class="ck">${icon("check")}</span>${t}</button>`).join("")}</div><div class="fmsg" id="pfHowMsg" role="alert"></div></div>
     <div class="grid"><div class="field"><label class="req" for="pfDate">Paid on</label><input id="pfDate" type="date" max="${todayISO()}" value="${todayISO()}"></div>
       <div class="field"><label for="pfNote">Note <span class="opt">(optional)</span></label><input id="pfNote" placeholder="Check # or claim #"></div></div>
-    <div class="notice good" id="pfFull" hidden><div class="ni">${icon("checkcircle")}<span>${deposit ? "This covers the full price. The job stays where it is and moves to Paid once the work is done." : "This pays the job in full. It moves to Paid."}</span></div></div>
     <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
-  gateSave([{ id: "pfAmt", ok: () => !!val("pfAmt"), msg: "Enter the amount paid, like 250 or 250.50, or tap Paid in Full." },
+  if (opts.fromPick) payBack();
+  gateSave([{ id: "pfAmt", ok: () => !!val("pfAmt"), msg: "Enter the amount paid, like 250 or 250.50, or tap Fill In Full Amount." },
     { id: "pfHow", focus: "pfHow", ok: () => !!method, show: () => { $("pfHowMsg").innerHTML = `${icon("exclam")}<span>Pick how they paid: cash, card, check, insurance or other.</span>`; $("pfHow").closest(".field").classList.add("invalid"); }, clear: () => { $("pfHowMsg").textContent = ""; $("pfHow").closest(".field").classList.remove("invalid"); } },
     pickDate("pfDate")]);
-  const upd = () => { const a = parseMoney(val("pfAmt")); $("pfFull").hidden = !(a > 0 && Math.abs(a - bal) < 0.005); };
+  // under the amount, as you type: what's left after this payment, or that it pays the job in full
+  const upd = () => { const a = parseMoney(val("pfAmt")); const el = $("pfLeft");
+    el.innerHTML = !(a > 0) || Number.isNaN(a) || a > bal + 0.005 ? "" : Math.abs(a - bal) < 0.005
+      ? `${icon("checkcircle")}<span>${deposit ? "Covers the full price. The job moves to Paid once the work is done." : "Pays the job in full. It moves to Paid."}</span>`
+      : `<span><b class="num">${money(Math.round((bal - a) * 100) / 100)}</b> will still be owed</span>`;
+    el.classList.toggle("full", Math.abs((a || 0) - bal) < 0.005); };
   $("pfAmt").addEventListener("input", upd);
   $("pfAll").addEventListener("click", () => { $("pfAmt").value = moneyVal(bal); fieldErr("pfAmt", ""); modalDirty = true; upd(); });
   $("modal").querySelectorAll("[data-method]").forEach(b => b.addEventListener("click", () => { method = b.dataset.method; $("pfHowMsg").textContent = ""; b.closest(".field").classList.remove("invalid"); modalDirty = true; $("modal").querySelectorAll("[data-method]").forEach(x => x.setAttribute("aria-checked", x === b)); }));
   $("pfForm").addEventListener("submit", async e => {
     e.preventDefault(); let ok = true;
     const a = parseMoney(val("pfAmt"));
-    if (a == null || Number.isNaN(a) || a <= 0) { fieldErr("pfAmt", "Enter the amount paid, like 250 or 250.50, or tap Paid in Full."); ok = false; }
+    if (a == null || Number.isNaN(a) || a <= 0) { fieldErr("pfAmt", "Enter the amount paid, like 250 or 250.50, or tap Fill In Full Amount."); ok = false; }
     else if (a > bal) { fieldErr("pfAmt", `That's more than the ${money(bal)} owed. If the price went up, edit the job's price first.`); ok = false; }
     else fieldErr("pfAmt", "");
     if (!method) { $("pfHowMsg").innerHTML = `${icon("exclam")}<span>Pick how they paid: cash, card, check, insurance or other.</span>`; ok = false; }
@@ -1591,8 +1666,9 @@ function payModal(j) {
       await closeModal(true); route(true);
       const nj = jobById(j.id);
       const left = nj ? balance(nj) : 0;
-      toast((nj?.status === "paid" ? (wasLien && !queued ? `${money(a)} payment saved. Paid in full, so the lien case closed. Print the release from the lien case.` : `${money(a)} payment saved. Paid in full.`) : `${money(a)} payment saved. ${money(left)} left.`) + (queued ? " It uploads when you're online." : ""),
-        { label: "Undo Payment", run: () => queued ? unqueue(qid, async () => { await reload(); return voidPayment(row.id, true); }) : voidPayment(row.id, true) }, { ok: true });
+      const from = `${money(a)} from ${firstName(j)} saved.`;
+      toast((nj?.status === "paid" ? (wasLien && !queued ? `${from} Paid in full, so the lien case closed. Print the release from the lien case.` : `${from} ${jobRef(j)} is paid in full.`) : `${from} ${money(left)} still owed.`) + (queued ? " It uploads when you're online." : ""),
+        { label: "Undo Payment", run: () => queued ? unqueue(qid, async () => { await reload(); return voidPayment(row.id, true); }) : voidPayment(row.id, true) }, { ok: true, jobId: j.id });
     });
   });
 }
@@ -1604,7 +1680,7 @@ async function voidPayment(id, skipConfirm) {
   await reload(); route(true);
   if (skipConfirm) return toast("Payment undone.");
   const vj = jobById(pm.job_id);
-  toast("Payment voided. To enter the right amount, tap Add Payment.", vj && vj.status !== "paid" && balance(vj) > 0 ? { label: "Add Payment…", run: () => payModal(vj) } : null);
+  toast(`Payment from ${vj ? firstName(vj) : "them"} voided. To enter the right amount, tap Add Payment.`, vj && vj.status !== "paid" && balance(vj) > 0 ? { label: "Add Payment…", run: () => payModal(vj) } : null, { jobId: pm.job_id });
 }
 
 // ---- email (Resend via the shop-email function; falls back to the phone's mail app) ----
@@ -1752,7 +1828,7 @@ async function customerLink(j, opts = {}) {
   // them, since you look before you send; a small Turn Off Link (only for a link that was already out) is last.
   openModal(`<div style="display:grid;gap:16px"><h2>Send ${word}</h2>
     <div class="hint">${isEst ? "They can see the estimate and photos, and tap Approve." : "They can see the work and what they still owe."} Only people with this link can open it.</div>
-    <div class="field"><label for="lnkText">Message</label><textarea class="copybox" id="lnkText">${esc(msg)}</textarea></div>
+    <div class="field"><label for="lnkText">Message <span class="opt">(you can change it)</span></label><textarea class="copybox" id="lnkText">${esc(msg)}</textarea></div>
     ${linkStatusHtml(j)}
     <div class="sendbtns">
       <div class="preview"><a class="linkbtn" href="${esc(url)}&amp;preview=1" target="_blank" rel="noopener" data-act="link-preview" data-id="${j.id}">${icon("eye")}Preview Customer Page</a><div class="hint">Opens the page your customer sees, in a new tab. Previewing doesn't count as them opening it.</div></div>
@@ -1785,7 +1861,7 @@ async function linkPreview(j, a) {
   else toast("The preview tab was blocked. Allow pop-ups for daleskc.com, then try again.");
 }
 async function linkSend(how, j, btn) {
-  const c = cust(j.customer_id) || {}; const text = $("lnkText").value; modalDirty = false;
+  const c = cust(j.customer_id) || {}; const text = plainText($("lnkText").value); modalDirty = false;
   if (how === "copy") { try { await navigator.clipboard.writeText(text); toast("Message copied. Paste it into a text or email.", null, { ok: true }); } catch { $("lnkText").select(); toast((coarse ? "Message selected. Tap Copy in the menu that appears." : "Message selected. Copy it with Ctrl+C or Command-C.")); } }
   if (how === "sms") location.href = `sms:${(c.phone || "").replace(/[^\d+]/g, "")}?&body=${encodeURIComponent(text)}`;
   if (how === "email") await busy(btn, () => emailOrMailto(c.email, `${j.status === "estimate" ? "Your estimate" : "Your invoice"} from ${S.account.name}`, text));
@@ -1802,7 +1878,7 @@ const HELP = [
   ["A car comes in", "Tap Add Job. Pick Estimate or In Shop, type the customer's name and the car, take a photo if you like, and tap Save."],
   ["You finish the work", "Open the job and tap Mark Work Done."],
   ["You give them the invoice", "Tap Create Invoice. Check the total, then pick Print Invoice, Text Invoice, Email Invoice or They Already Have It."],
-  ["They pay", "Tap Add Payment, tap Paid in Full (or type part of it), pick cash, card or check, and tap Save. When it's all paid, the job moves to Paid by itself."],
+  ["They pay", "Tap Add Payment, type what they paid (or tap Fill In Full Amount), pick cash, card or check, and tap Save. When it's all paid, the job moves to Paid by itself."],
   ["Send the estimate to a customer", "Open the job and tap Send Estimate. They can see it with the photos and tap Approve on their phone."],
   ["Someone hasn't paid", "Today reminds you. Tap Send Reminder. If they still haven't paid after 30 days, open the job and tap Start Lien Case. It walks you through each step."],
   ["You made a mistake", "Most changes show an Undo button at the bottom of the screen. On a job, tap Edit to fix the name, the car or the price. Payments can be voided."],
@@ -1829,8 +1905,13 @@ function reminderText(j) {
   if (a <= 60) return `Hi ${first}, ${shop} here. Your balance of ${amt} for the ${what} has been open ${a} days. Please call ${phone} this week to pay or set up a plan.`;
   return `Hi ${first}, this is ${shop}. The ${amt} balance for your ${what} has been open ${a} days. If we can't settle it soon, we'll have to start the Kansas lien process. Please call ${phone} right away so we can work it out.`;
 }
+// a phone number in a generated message stays on one line in the message box: a no-break space and a no-break
+// hyphen inside the number. Everything sent or copied gets plain characters back, so a text message stays plain
+// (and the phone's number detection still works).
+const nbPhone = t => String(t).replace(/\((\d{3})\) (\d{3})-(\d{4})/g, "($1)\u00a0$2\u2011$3");
+const plainText = t => String(t).replace(/\u2011/g, "-").replace(/\u00a0/g, " ");
 function remindModal(j) {
-  const c = cust(j.customer_id) || {}; const text = reminderText(j);
+  const c = cust(j.customer_id) || {}; const text = nbPhone(reminderText(j));
   const canText = c.phone && coarse;
   openModal(`<h2>Payment Reminder</h2>
     <div class="mtitle-sub">${esc(c.name || "No customer")}${c.phone ? " · " + esc(c.phone) : ""}${c.email ? " · " + esc(c.email) : ""}</div>
@@ -1843,7 +1924,7 @@ let askedReminder = null;
 async function askReminderSent() {
   const j = askedReminder && jobById(askedReminder); askedReminder = null; if (!j) return;
   const c = cust(j.customer_id) || {};
-  if (await confirmBox({ title: "Log the Reminder as Sent?", body: `If you sent it to ${esc(c.name || "the customer")}, log it so Today waits a week before reminding you again.`, ok: "Log Reminder" })) { if (await markReminded(j)) { route(true); toast("Reminder logged for today.", null, { ok: true }); } }
+  if (await confirmBox({ title: "Log the Reminder as Sent?", body: `If you sent it to ${esc(c.name || "the customer")}, log it so Today waits a week before reminding you again.`, ok: "Log Reminder" })) { if (await markReminded(j)) { route(true); toast(`Reminder to ${firstName(j)} logged for today.`, null, { ok: true, jobId: j.id }); } }
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && askedReminder) setTimeout(askReminderSent, 300); });
 async function markReminded(j) {
@@ -1853,11 +1934,11 @@ async function markReminded(j) {
   return true;
 }
 async function remSend(how, j, btn) {
-  const c = cust(j.customer_id) || {}; const text = $("remText").value; modalDirty = false;
+  const c = cust(j.customer_id) || {}; const text = plainText($("remText").value); modalDirty = false;
   if (how === "copy") {
     let copied = true; try { await navigator.clipboard.writeText(text); } catch { copied = false; $("remText").select(); }
     askedReminder = j.id;
-    toast(copied ? "Message copied. Paste it into a text or email." : (coarse ? "Message selected. Tap Copy in the menu that appears." : "Message selected. Copy it with Ctrl+C or Command-C."), { label: "Log as Sent", run: async () => { askedReminder = null; if (await markReminded(j)) { route(true); toast("Reminder logged for today.", null, { ok: true }); } } });
+    toast(copied ? "Message copied. Paste it into a text or email." : (coarse ? "Message selected. Tap Copy in the menu that appears." : "Message selected. Copy it with Ctrl+C or Command-C."), { label: "Log as Sent", run: async () => { askedReminder = null; if (await markReminded(j)) { route(true); toast(`Reminder to ${firstName(j)} logged for today.`, null, { ok: true, jobId: j.id }); } } }, { jobId: j.id });
     return;
   }
   if (how === "email") { const sent = await busy(btn, () => emailOrMailto(c.email, "Balance due: " + S.account.name, text)); if (sent) { await markReminded(j); await closeModal(true); route(true); return; } }
@@ -1884,11 +1965,14 @@ function setMoneyFilter(key) {
   renderMoney();
 }
 function renderMoney() {
-  { const want = parseHash().q.get("age"); arBucket = BUCKETS.some(b => b.key === want) ? want : "all"; }
+  { const want = parseHash().q.get("age"); arBucket = BUCKETS.some(b => b.key === want) || want === "late" ? want : "all"; }
   const open = S.jobs.filter(owes).map(j => ({ j, age: ageDays(j) ?? 0, bal: balance(j) })).sort((a, b) => b.age - a.age);
   const total = open.reduce((a, x) => a + x.bal, 0);
   const sums = BUCKETS.map(b => { const xs = open.filter(x => b.test(x.age)); return { ...b, n: xs.length, amt: xs.reduce((a, x) => a + x.bal, 0) }; });
-  const shown = arBucket === "all" ? open : open.filter(x => BUCKETS.find(b => b.key === arBucket).test(x.age));
+  // "late" (from Today's Overdue row) is every overdue invoice: 30 days or more, the Money tab's red number
+  const LATE = { key: "late", label: "Overdue: 30 days or more", test: d => d >= 30 };
+  const curB = arBucket === "late" ? LATE : BUCKETS.find(b => b.key === arBucket);
+  const shown = arBucket === "all" ? open : open.filter(x => curB.test(x.age));
   const unb = S.jobs.filter(unbilled); const unbTotal = unb.reduce((a, j) => a + (+j.amount || 0), 0);
   const openLiens = S.liens.filter(l => l.status === "open").length;
   const everInvoiced = S.jobs.some(j => ["invoiced", "paid"].includes(j.status));
@@ -1898,12 +1982,12 @@ function renderMoney() {
   $("main").innerHTML = `
     <div class="pagehead"><h1 class="large">Money Owed</h1>
       <div class="bignum">${money(total)}</div><p class="lede">${open.length ? `Owed on ${plural(open.length, "invoice")}. Oldest first.` : everInvoiced ? "Every invoice is paid." : "No invoices yet."}</p>
-      ${late.length ? `<p class="overline">${icon("exclam")}<span><b>${late.length === open.length && late.length > 1 ? `All ${late.length} are` : `${late.length} ${late.length === 1 ? "is" : "are"}`} overdue</b>: 30 or more days old, ${money(lateAmt)}. That's the number on the Money tab.</span></p>` : ""}</div>
+      ${late.length ? `<p class="overline">${icon("exclam")}<span><b>${late.length === open.length && late.length > 1 ? `All ${late.length} are` : `${late.length} ${late.length === 1 ? "is" : "are"}`} overdue</b>: 30 or more days old, ${money(lateAmt)}. The red ${late.length} on the Money button counts these.</span></p>` : ""}</div>
     ${!S.jobs.length ? `<div class="quick"><button class="btn primary big" type="button" data-act="new-job">${icon("plus")}Add Job</button></div>`
       : payable().length ? `<div class="quick"><button class="btn primary big" type="button" data-act="pay-pick">${icon("money")}Add Payment</button></div>` : ""}
     ${total ? `<div class="agebar" role="img" aria-label="Money owed by age: ${esc(sums.filter(b => b.amt).map(b => `${b.label} ${money(b.amt)}`).join(", "))}">${sums.map(b => b.amt ? `<span style="width:${(b.amt / total * 100).toFixed(2)}%;background:${b.color}"></span>` : "").join("")}</div>` : ""}
     ${total ? `<div class="agefilter"><span class="flabel" id="ageL">Show invoices by age</span><div class="chips" role="radiogroup" aria-labelledby="ageL">${chip("all", "All", total, open.length, "")}${sums.map(b => chip(b.key, b.short, b.amt, b.n, b.color)).join("")}</div></div>` : ""}
-    <section class="group" aria-labelledby="owedH"><h2 class="ghead" id="owedH">${arBucket === "all" ? "Who Owes" : `${esc(BUCKETS.find(b => b.key === arBucket).label)} <span class="count">${shown.length}</span>`}${arBucket !== "all" ? ` <button class="linkbtn" type="button" data-bucket="all">Show All ${open.length}</button>` : ""}</h2>
+    <section class="group" aria-labelledby="owedH"><h2 class="ghead" id="owedH">${arBucket === "all" ? "Who Owes" : `${esc(curB.label)} <span class="count">${shown.length}</span>`}${arBucket !== "all" ? ` <button class="linkbtn" type="button" data-bucket="all">Show All ${open.length}</button>` : ""}</h2>
     <div class="list">${shown.length ? shown.map(({ j, age, bal }) => { const c = cust(j.customer_id); const lien = openLien(j.id);
       return `<div class="row owerow" data-href="job/${j.id}"><div style="min-width:0"><a class="t jname" href="#job/${j.id}">${esc(c?.name || "No customer")}</a><div class="owe-amt num">${money(bal)}</div>
         <div class="s">${esc(vehicleText(j))} · ${plural(age, "day")}${+j.amount_paid ? ` · paid ${money(j.amount_paid)} of ${money(j.amount)}` : ""}${j.last_reminded_on ? ` · reminded ${daysSince(j.last_reminded_on) === 0 ? "today" : plural(daysSince(j.last_reminded_on), "day") + " ago"}` : ""}</div>
@@ -1946,7 +2030,7 @@ function renderCustomer(id) {
     <div class="quick"><button class="btn primary big" type="button" data-act="new-job-for" data-id="${c.id}">${icon("plus")}Add Job</button></div>
     ${tel || c.email ? `<div class="btnrow">${tel ? `<a class="btn" href="tel:${esc(tel)}">${icon("phone")}Call</a><a class="btn" href="sms:${esc(tel)}">${icon("message")}Text</a>` : ""}${c.email ? `<a class="btn" href="mailto:${esc(c.email)}">${icon("mail")}Email</a>` : ""}</div>` : ""}
     <div class="twocol"><section class="group" aria-labelledby="ctH"><h2 class="ghead" id="ctH">Contact</h2><div class="box">
-      <dl class="kv"><dt>Phone</dt><dd>${esc(c.phone || "—")}</dd><dt>Email</dt><dd>${esc(c.email || "—")}</dd><dt>Address</dt><dd>${esc(c.address || "—")}${!c.address ? `<div class="fwarn" style="justify-content:flex-end">${icon("warn")}<span>Needed for lien letters</span></div>` : ""}</dd>${c.notes ? `<dt>Notes</dt><dd>${esc(c.notes)}</dd>` : ""}</dl></div></section>
+      <dl class="kv"><dt>Phone</dt><dd>${esc(c.phone || "—")}</dd>${kvRow("Email", esc(c.email || "—"), { long: !!c.email })}${kvRow("Address", `${esc(c.address || "—")}${!c.address ? `<div class="fwarn">${icon("warn")}<span>Needed for lien letters</span></div>` : ""}`, { long: true })}${c.notes ? kvRow("Notes", esc(c.notes), { long: true }) : ""}</dl></div></section>
       <section class="group" aria-labelledby="cjH"><h2 class="ghead" id="cjH">Jobs <span class="count">${js.length}</span></h2>${js.length ? jobRows(js, "", true) : `<div class="list"><div class="empty">No jobs yet.</div></div>`}</section></div>
     ${js.length ? `<div class="list"><div class="row"><span class="lead">${icon("trash")}<span><span class="t" style="color:var(--label-2)">Delete Customer</span><span class="s" style="display:block">${esc(c.name)} has ${plural(js.length, "job")}. Move or delete those first. To move a job, open it, tap Edit, and pick a different customer.</span></span></span></div></div>`
     : `<details class="dangerzone"><summary>${icon("trash")}Delete Customer…</summary><div style="display:grid;gap:12px"><div class="hint">This can't be undone.</div><div><button class="btn destructive" type="button" data-act="del-customer" data-id="${c.id}">${icon("trash")}Delete Customer</button></div></div></details>`}`;
@@ -2456,7 +2540,7 @@ document.addEventListener("click", async e => {
   if (t.dataset.href && !e.target.closest("button,a,label,input")) { go(t.dataset.href); return; }
   if (t.dataset.bucket) { if (t.getAttribute("aria-disabled") === "true") return; setMoneyFilter(t.dataset.bucket); const nb = document.querySelector(`.agechip[data-bucket="${arBucket}"]`); if (nb) nb.focus({ preventScroll: true }); return; }
   if (t.dataset.doc && !t.dataset.act) { currentDoc = t.dataset.doc; renderDocs(); const nb = document.querySelector(`.docbtn[data-doc="${currentDoc}"]`); if (nb) nb.focus(); return; }
-  if (t.dataset.paypick) { const j = jobById(t.dataset.paypick); await closeModal(true); if (j) payModal(j); return; }
+  if (t.dataset.paypick) { const j = jobById(t.dataset.paypick); await closeModal(true); if (j) payModal(j, { fromPick: true }); return; }
   if (t.dataset.remsend) { const j = jobById(id); if (j) remSend(t.dataset.remsend, j, t); return; }
   // add-a-job form
   if (AJ && $("ajForm")) {
@@ -2506,11 +2590,12 @@ document.addEventListener("click", async e => {
       for (const it of bad) await IDB.del(it.qid); await mergePending(); saveSnapshot(); if (navigator.onLine) await reload(); return route(true); }
     case "new-job-for": return newJob(id);
     case "pay-pick": return payPick();
+    case "pay-back": { await closeModal(); if ($("overlay").hidden) payPick(); return; }
     case "pay": return j && payModal(j);
     case "void-pay": return voidPayment(id);
     case "remind": return j && remindModal(j);
     case "start-lien": return j && startLien(j);
-    case "stage-start": return j && busy(t, () => setStage(j, { status: "in_progress" }, "Work started. The job is In Shop now.", { status: "estimate" }, "Undo Start Work"));
+    case "stage-start": return j && busy(t, () => setStage(j, { status: "in_progress" }, `${jobRef(j)} is In Shop now.`, { status: "estimate" }, "Undo Start Work"));
     case "stage-done": return j && stageDone(j);
     case "stage-invoice": return j && stageInvoice(j);
     case "stage-back": return j && busy(t, () => stageBack(j));

@@ -22,7 +22,7 @@
   :root {
     --page: #0d1c2a; --page-2: #0f2134; --panel: #13283f; --text: #f5eee2; --muted: #a9b6c8; --label: #d8cabc; --line: rgba(255,255,255,.12);
     --act: #C93A00; --act-hover: #DE4300; --on-act: #ffffff; --link: #FF8A5B; --focus: #e8bf57; --brand: #f5eee2; --eyebrow: #e8bf57;
-    --field-bg: rgba(0,0,0,.2); --field-line: rgba(255,255,255,.28); --line-btn: rgba(255,255,255,.35); --ok-bg: rgba(95,211,154,.14); --ok-line: rgba(95,211,154,.6); --err: #FF85A2;
+    --field-bg: rgba(0,0,0,.2); --field-line: rgba(255,255,255,.28); --line-btn: rgba(255,255,255,.35); --ok-bg: rgba(95,211,154,.14); --ok-line: rgba(95,211,154,.6); --err: #FF6F8F;
   }
 }
 /* Increase Contrast: darker secondary text and labels, stronger lines and field borders, accent at 7:1 or better */
@@ -50,7 +50,9 @@ h1 { font-family: "Bebas Neue", Impact, sans-serif; font-weight: 400; font-size:
 .card { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 16px; min-width: 0; padding: 18px; display: grid; gap: 10px; }
 .card h2 { font-size: 1.1rem; margin: 0; }
 .row { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
-.row:first-child, .row[hidden] + .row { border-top: 0; padding-top: 0; }
+/* every visible row after the first visible one gets a divider (a hidden row, like no VIN, never removes the next one's) */
+.row { border-top: 0; padding-top: 0; }
+.row:not([hidden]) ~ .row { border-top: 1px solid var(--line); padding-top: 10px; }
 .k { color: var(--muted); flex: none; }
 .row > .v { min-width: 0; }
 .v { text-align: right; font-weight: 600; overflow-wrap: anywhere; }
