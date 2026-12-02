@@ -193,6 +193,43 @@ function firstBlockInView(main) {
   const navB = $("navbar").getBoundingClientRect().bottom;
   return [...main.children].find(c => c !== $("toast") && c.offsetParent && c.getBoundingClientRect().top >= navB - 1) || null;
 }
+// the visible part of the screen: between the nav bar and the tab bar (no tab bar on a computer)
+function viewBand(navB) {
+  const tb = $("tabbar"); const tr = tb && tb.offsetParent !== null && getComputedStyle(tb).display !== "none" ? tb.getBoundingClientRect() : null;
+  return { top: navB, bottom: tr ? Math.min(tr.top, innerHeight) : innerHeight };
+}
+// the job screen: the strip always lands where it can be seen, between the nav bar and the tab bar, without moving
+// anything you're looking at.
+// 1. At the top of the Next Step card whenever any part of the card is in view. If the card's top edge is tucked a
+//    little under the nav bar (the strip itself is in view), the page nudges just enough to show the card's top.
+// 2. Otherwise before the first block that is fully in view, then before any block (or card row) whose top is in
+//    view with room for the whole strip under it. Never under the tab bar.
+function placeOnJob(main, putInline, navB) {
+  const el = $("toast"); const band = viewBand(navB);
+  const fits = () => { const r = el.getBoundingClientRect(); return r.top >= band.top - 1 && r.bottom <= band.bottom + 1; };
+  const card = main.querySelector(":scope > .nextcard");
+  if (card) {
+    const cr = card.getBoundingClientRect();
+    if (cr.bottom > band.top && cr.top < band.bottom) {
+      putInline(card.firstElementChild, card);
+      if (fits()) {
+        const tuck = band.top + 8 - card.getBoundingClientRect().top;
+        if (tuck > 0 && tuck <= 48) window.scrollBy(0, -tuck);
+        return;
+      }
+    }
+  }
+  if (main.contains(el)) document.body.appendChild(el); // measure the screen as it is without the strip
+  const R = new Map(); const rect = e => { if (!R.has(e)) R.set(e, e.getBoundingClientRect()); return R.get(e); };
+  const blocks = [...main.children].filter(c => c !== el && c.offsetParent);
+  const cardRows = card ? [...card.children].filter(c => c !== el && c.offsetParent) : [];
+  const full = blocks.filter(c => { const r = rect(c); return r.top >= band.top - 1 && r.bottom <= band.bottom + 1; });
+  const topIn = [...cardRows.map(c => [c, card]), ...blocks.map(c => [c, main])].filter(([c]) => { const r = rect(c); return r.top >= band.top - 1 && r.top < band.bottom; })
+    .sort((a, b) => rect(a[0]).top - rect(b[0]).top);
+  for (const [c, parent] of [...full.map(c => [c, main]), ...topIn]) { putInline(c, parent); if (fits()) return; }
+  // nothing has room (a very short screen): the top of the first block that starts in view, as before
+  putInline(firstBlockInView(main));
+}
 function placeToast() {
   const el = $("toast"), m = $("modal"), main = $("main");
   const inSheet = !$("overlay").hidden && !!m.querySelector(".mbody");
@@ -204,11 +241,8 @@ function placeToast() {
     const putInline = (before, parent = main) => { el.classList.add("inline"); if (before) parent.insertBefore(el, before); else parent.appendChild(el); inline = true; };
     const head = main.querySelector(":scope > .pagehead, :scope > .head");
     const afterHead = () => head && head.getBoundingClientRect().bottom > navB ? head.nextElementSibling : firstBlockInView(main);
-    if (main.dataset.view === "job") {
-      // the job screen: at the top of the Next Step card, or (scrolled past it) above the first block in view
-      const card = main.querySelector(":scope > .nextcard");
-      if (card && card.getBoundingClientRect().top >= navB - 1) putInline(card.firstElementChild, card); else putInline(afterHead());
-    } else {
+    if (main.dataset.view === "job") { placeOnJob(main, putInline, navB); inline = true; }
+    else {
       if (el.parentElement !== document.body) document.body.appendChild(el);
       const tr = el.getBoundingClientRect(), gap = 8;
       const covers = [...main.querySelectorAll(".btn.primary")].filter(b => b.offsetParent).map(b => b.getBoundingClientRect())
@@ -302,7 +336,7 @@ function openModal(html, opts = {}) {
   // nothing to commit: a plain "Close" (Done is only ever paired with Cancel), or a leading Cancel when the caller asks
   if (!cancel && !trail.children.length) { if (opts.cancelOnly) lead.innerHTML = `<button class="btn plain" type="button" data-act="close">Cancel</button>`; else trail.innerHTML = `<button class="btn plain" type="button" data-act="close">Close</button>`; }
   { const mb = body; if (!mb.querySelector(FOCUSABLE)) { mb.tabIndex = 0; mb.setAttribute("role", "region"); mb.setAttribute("aria-label", $("mTitle").textContent || "Details"); } }
-  sheetNet(); addClears(body);
+  sheetNet(); addClears(body); fitAllKv(body); netSends();
   $("overlay").hidden = false; if (keepToast) placeToast(); document.body.style.overflow = "hidden"; modalDirty = false; modalOnClose = opts.onClose || null; modalOnDiscard = opts.onDiscard || null; modalGate = null;
   body.scrollTop = 0;
   const f = m.querySelector("[autofocus]") || (!coarse && body.querySelector("input:not([type=hidden]):not([type=file]):not([readonly]),select,textarea"));
@@ -315,7 +349,7 @@ function openModal(html, opts = {}) {
 }
 // name and phone fields in sheets get a Clear (×) button while they have text (search fields already have one;
 // money fields and notes don't get one)
-const CLEAR_IDS = ["ajName", "ajPhone", "cuName", "cuPhone", "stName", "stPhone", "hpName", "hpPhone", "ejAdj", "ejAdjPh"];
+const CLEAR_IDS = ["ajName", "ajPhone", "ajYear", "ajMake", "ajModel", "ejYear", "ejMake", "ejModel", "cuName", "cuPhone", "stName", "stPhone", "hpName", "hpPhone", "ejAdj", "ejAdjPh"];
 function addClears(root) {
   CLEAR_IDS.forEach(id => {
     const inp = root.querySelector("#" + id); if (!inp || inp.closest(".clearable")) return;
@@ -334,6 +368,23 @@ function sheetNet() {
   if (navigator.onLine) { if (n) n.remove(); return; }
   if (!n) { n = document.createElement("p"); n.className = "sheetoff"; n.setAttribute("role", "status"); body.prepend(n); }
   n.innerHTML = `${icon("offline")}<span><b>Offline.</b> Jobs, photos, payments and stage changes are saved on this device and upload later. Sending needs the internet.</span>`;
+}
+// offline, the buttons that send something (Send Estimate…, Send Invoice…, Send Reminder…, Email Invoice, and Text
+// and Email in the send sheets) look unavailable and say "Needs internet" on them. They stay focusable and tappable:
+// a tap explains, the same as before. They come back the moment the connection does. Copy Message still works.
+const SEND_SEL = '[data-act="cust-link"],[data-act="remind"],[data-act="email-invoice"],[data-act="link-send"][data-how="sms"],[data-act="link-send"][data-how="email"],[data-remsend="sms"],[data-remsend="email"],#siForm [data-how="text"],#siForm [data-how="email"]';
+const NEEDS_NET = "That needs the internet. While offline you can still add jobs, photos and payments and move jobs along.";
+function netSends() {
+  const off = !navigator.onLine;
+  document.querySelectorAll(SEND_SEL).forEach(b => {
+    const was = b.classList.contains("needsnet"); if (was === off) return;
+    b.classList.toggle("needsnet", off);
+    if (off) {
+      b.setAttribute("aria-disabled", "true");
+      const n = document.createElement("span"); n.className = "nnote"; n.textContent = "Needs internet";
+      const host = b.matches(".row, .choice") ? (b.querySelector(".t, b") || b) : b; host.appendChild(n);
+    } else { b.removeAttribute("aria-disabled"); b.querySelectorAll(".nnote").forEach(n => n.remove()); }
+  });
 }
 // bring a field into view in the sheet and put the cursor in it (a group of choices gets its first choice focused)
 function revealField(id) {
@@ -497,6 +548,8 @@ const workText = j => { const t = String(j.title || "").trim(); return t && !(t 
 const jobName = j => `${cust(j.customer_id)?.name || "No customer"} · ${vehicleText(j)}`;
 // one look for "overdue" everywhere (Money rows, Customers, Jobs), on the same age colours as the Money chips and bar:
 // 30 to 60 days yellow, 60 to 90 deep amber, over 90 crimson, each with an icon
+// the same words for an overdue invoice on Money and Customers: "Overdue · 30+ days", "Overdue · 60+ days", "Overdue · over 90 days"
+const overdueText = age => `Overdue · ${age > 90 ? "over 90 days" : age > 60 ? "60+ days" : "30+ days"}`;
 const overdueChip = (age, text) => age > 90 ? `<span class="chip over">${icon("exclam")}${text}</span>` : age > 60 ? `<span class="chip age60">${icon("clock")}${text}</span>` : age >= 30 ? `<span class="chip age30">${icon("clock")}${text}</span>` : "";
 function stageChip(j) {
   if (j.status === "paid") return `<span class="chip paid">${icon("check")}Paid</span>`;
@@ -841,8 +894,8 @@ function dayChanged() {
   return false;
 }
 setInterval(dayChanged, 60000);
-window.addEventListener("offline", () => { netState(); sheetNet(); });
-window.addEventListener("online", async () => { netState(); sheetNet(); if (!S.account) return; toast("Back online. Updating jobs…"); await flushQueue(); await reload(); netState(); route(true); });
+window.addEventListener("offline", () => { netState(); sheetNet(); netSends(); });
+window.addEventListener("online", async () => { netState(); sheetNet(); netSends(); if (!S.account) return; toast("Back online. Updating jobs…"); await flushQueue(); await reload(); netState(); route(true); });
 setInterval(() => { if (navigator.onLine && queueCache.length && !flushing && !uploadPaused) flushQueue(); }, 30000);
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 let deferredInstall = null;
@@ -874,7 +927,7 @@ function restoreRoute() {
 }
 let scrollSaveT;
 window.addEventListener("scroll", () => {
-  const nb = $("navbar"); if (nb) nb.classList.toggle("scrolled", window.scrollY > 40);
+  const nb = $("navbar"); if (nb) { nb.classList.toggle("scrolled", window.scrollY > 40); nb.classList.toggle("under", window.scrollY > 0); }
   clearTimeout(scrollSaveT); scrollSaveT = setTimeout(() => { if ($("appView").hidden) return; try { localStorage.setItem(ROUTE_KEY, JSON.stringify({ hash: location.hash || "#home", y: Math.round(window.scrollY) })); } catch (e) { /* storage blocked */ } }, 300);
 }, { passive: true });
 window.addEventListener("hashchange", () => {
@@ -907,7 +960,7 @@ function navBar(view, id) {
   $("navTitle").textContent = TITLES[view] || "Today";
   $("navbar").classList.toggle("hastitle-large", LARGE.has(view));
   $("navbar").classList.toggle("istop", top);
-  $("navbar").classList.toggle("scrolled", window.scrollY > 40);
+  $("navbar").classList.toggle("scrolled", window.scrollY > 40); $("navbar").classList.toggle("under", window.scrollY > 0);
   $("navLead").innerHTML = top ? "" : `<button class="iconbtn backbtn" type="button" data-act="back" aria-label="Back">${icon("back")}</button>`;
   let trail = "";
   // one search control per screen: Jobs and Customers already show the search field under the title
@@ -932,6 +985,7 @@ function route(keepScroll, fromNav) {
   $("main").dataset.view = views[view] ? view : "home"; $("navbar").dataset.view = $("main").dataset.view;
   { const tb = $("toast"); if ($("main").contains(tb)) document.body.appendChild(tb); } // the redraw would remove an inline bar
   (views[view] || renderHome)();
+  fitAllKv($("main")); netSends();
   retoast();
   badges();
   document.title = `${TITLES[view] || "Today"} · Shop Portal`;
@@ -1115,7 +1169,7 @@ const JOB_GROUPS = [
 // an estimate's row: not sent yet → Send Estimate…; approved → Car's Here: Start Work; sent and waiting → nothing
 // extra (the row opens the job). Start Work has one name everywhere: Car's Here: Start Work.
 const estState = j => j.approved_at ? "approved" : activeLink(j) ? "sent" : "unsent";
-const EST_CHIP = { unsent: `<span class="chip wait">Not Sent</span>`, sent: () => `<span class="chip up">${icon("clock")}Sent · Waiting</span>`, approved: () => `<span class="chip done">${icon("check")}Approved</span>` };
+const EST_CHIP = { unsent: `<span class="chip wait">Not sent</span>`, sent: () => `<span class="chip up">${icon("clock")}Sent · waiting</span>`, approved: () => `<span class="chip done">${icon("check")}Approved</span>` };
 const estChip = j => { const k = estState(j); return k === "unsent" ? EST_CHIP.unsent : EST_CHIP[k](); };
 const ROW_EST_ACTION = { unsent: { label: "Send Estimate…", act: "cust-link", busy: "Opening…" }, approved: { label: "Car's Here: Start Work", act: "stage-start" }, sent: null };
 const CARD_ACTION = {
@@ -1174,7 +1228,9 @@ function nextJobAction(j) {
   if (j.status === "in_progress") return { title: "Work in progress", label: "Mark Work Done…", act: "stage-done", help: "Tap when the repair is finished and the car is ready to go." };
   if (j.status === "done") return { title: "Ready to invoice", label: "Create Invoice…", act: "stage-invoice", help: +j.amount ? `Price so far: ${money(j.amount)}. Check the price, then print, text or email the invoice.` : "Enter the price, then print, text or email the invoice." };
   if (writtenOff(j)) return { title: "Written off", label: "Add Payment…", act: "pay", help: `You closed the lien case without payment, so this ${money(balance(j))} isn't counted in Money Owed. If they pay, add the payment. To try collecting again, open the lien case and tap Reopen Case.` };
-  if (j.status === "invoiced") return { title: "Waiting on payment", label: "Add Payment…", act: "pay", help: (ageDays(j) ?? 0) >= 14 ? `Invoiced ${plural(ageDays(j) ?? 0, "day")} ago. A reminder usually helps.` : "Add a payment when they pay, even part of it." };
+  // when it says a reminder helps, the card offers it (second, not filled); Add Payment stays the one filled button
+  if (j.status === "invoiced") { const late = (ageDays(j) ?? 0) >= 14 && owes(j);
+    return { title: "Waiting on payment", label: "Add Payment…", act: "pay", ...(late ? { second: { label: "Send Reminder…", act: "remind" } } : {}), help: late ? `Invoiced ${plural(ageDays(j) ?? 0, "day")} ago. A reminder usually helps.${j.last_reminded_on ? ` Last reminder: ${K.fmt(K.D(j.last_reminded_on))}.` : " No reminder sent yet."}` : "Add a payment when they pay, even part of it." }; }
   return null;
 }
 function trackHtml(j) {
@@ -1182,9 +1238,41 @@ function trackHtml(j) {
   return `<div class="trackwrap"><ol class="track" aria-label="Job progress">${STAGES.map((s, i) => `<li class="${i < idx || j.status === "paid" ? "done" : i === idx ? "now" : ""}" ${i === idx ? 'aria-current="step"' : ""}><span class="dot" aria-hidden="true">${i < idx || j.status === "paid" ? "✓" : i + 1}</span><span class="tl">${s.label.split(" ").map(w => `<span class="w">${w}</span>`).join(" ")}</span>${i < idx || j.status === "paid" ? '<span class="sr">(done)</span>' : ""}</li>`).join("")}</ol></div>`;
 }
 const telHref = p => "tel:" + String(p || "").replace(/[^\d+]/g, "");
-// one label/value row: a short value stays on the label's line (trailing); a long one (opts.long, or text over
-// 24 characters, like a long car or name) goes under the label, left-aligned
+// one label/value row: the value stays on the label's line (trailing) when it fits there (fitKv measures); a long
+// free-text one (opts.long, or text over 24 characters unless opts.long is false) always goes under the label
 const kvRow = (label, html, opts = {}) => { const long = opts.long ?? String(opts.text || "").length > 24; return `<dt${long ? ' class="long"' : ""}>${esc(label)}</dt><dd${long ? ' class="long"' : ""}>${html}</dd>`; };
+// label/value rows: each row keeps its value beside the label only when the value fits there on one line; otherwise
+// the row stacks (value under the label). Measured after every redraw and whenever a list's width changes (rotation,
+// text size, Larger Text), so it works at any text size and width without a fixed breakpoint. All rows share the
+// label column, so the column is as wide as the widest label of the rows that stay side by side.
+const textW = el => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().width; };
+function fitKv(dl) {
+  if (!dl.isConnected || !dl.clientWidth) return;
+  const rows = [...dl.querySelectorAll("dt")].filter(dt => dt.closest(".kv") === dl && !dt.classList.contains("long")).map(dt => ({ dt, dd: dt.nextElementSibling }));
+  if (!rows.length) return;
+  dl.classList.add("kvmeasure");
+  rows.forEach(r => { r.dt.classList.remove("stack"); r.dd?.classList.remove("stack"); });
+  const W = dl.clientWidth; const pad = parseFloat(getComputedStyle(rows[0].dt).paddingInlineEnd) || 16;
+  rows.forEach(r => { r.lw = textW(r.dt); r.vw = r.dd ? textW(r.dd) : 0; });
+  dl.classList.remove("kvmeasure");
+  // VIN and Plate go together: both beside their labels, or both stacked
+  const pairOf = r => r.dt.classList.contains("vin") ? rows.filter(x => x.dt.classList.contains("vin")) : [r];
+  let side = rows.slice();
+  for (let guard = 0; guard < rows.length; guard++) {
+    const L = Math.max(...side.map(r => r.lw)) + pad;
+    const bad = side.filter(r => r.vw > W - L + 0.5); if (!bad.length) break;
+    const out = new Set(bad.flatMap(pairOf)); side = side.filter(r => !out.has(r)); if (!side.length) break;
+  }
+  rows.forEach(r => { const st = !side.includes(r); r.dt.classList.toggle("stack", st); r.dd?.classList.toggle("stack", st); });
+}
+// only a change of width (or text size) refits a list, so stacking a row (which changes its height) never loops
+const kvW = new WeakMap();
+const kvKey = dl => dl.clientWidth + "/" + getComputedStyle(dl).fontSize;
+const kvObs = typeof ResizeObserver === "function" ? new ResizeObserver(es => es.forEach(e => { const k = kvKey(e.target); if (kvW.get(e.target) !== k) { kvW.set(e.target, k); fitKv(e.target); } })) : null;
+function fitAllKv(root = document) {
+  root.querySelectorAll(".kv").forEach(dl => { kvW.set(dl, kvKey(dl)); fitKv(dl); if (kvObs) kvObs.observe(dl); });
+}
+window.addEventListener("resize", () => requestAnimationFrame(() => fitAllKv()));
 function renderJob(id) {
   const j = jobById(id);
   if (!j) { $("main").innerHTML = `<div class="allclear"><div class="ok"><span>This job isn't here anymore.</span></div><div class="hint">It may have been deleted on another device.</div><a class="btn" href="#jobs">Show All Jobs</a></div>`; return; }
@@ -1218,11 +1306,11 @@ function renderJob(id) {
       ${idx > 0 ? `<div><button class="linkbtn" type="button" data-act="stage-back" data-id="${j.id}">${icon("undo")}Move Back to ${STAGE_LABEL[STAGES[idx - 1].k]}</button></div>` : ""}</div>`
     : `<div class="nextcard good"><p class="eyebrow">${icon("checkcircle")}All Done</p><div class="title3">Paid in full${j.paid_on ? " on " + esc(K.fmt(K.D(j.paid_on))) : ""}</div><div class="hint">Nothing left to do on this job.${anyLien ? " Its lien case is closed. Print the release from the lien case and give it to them." : ""} Marked paid by mistake? Void the payment below.</div></div>`}
     <div class="list" aria-label="Job actions">
-      ${isDraftDoc(j) && !+j.amount ? "" : `<button class="row" type="button" data-act="invoice" data-id="${j.id}"><span class="lead">${icon("doc", "icon tint")}<span class="t">${isDraftDoc(j) ? "Preview Invoice" : "View " + kind}</span></span>${chev()}</button>`}
+      ${isDraftDoc(j) && !+j.amount ? "" : `<button class="row" type="button" data-act="invoice" data-id="${j.id}"><span class="lead">${icon("doc", "icon tint")}<span class="t">${isDraftDoc(j) ? "View / Print Draft Invoice" : "View / Print " + kind}</span></span>${chev()}</button>`}
       ${sendRow ? `<button class="row" type="button" data-act="cust-link" data-id="${j.id}" data-busy="Opening…"><span class="lead">${icon("share", "icon tint")}<span class="t">${sendRow.label}</span></span>${chev()}</button>` : ""}
-      ${owes(j) ? `<button class="row" type="button" data-act="remind" data-id="${j.id}"><span class="lead">${icon("message", "icon tint")}<span style="min-width:0"><span class="t">Send Reminder…</span><span class="s" style="display:block">${j.last_reminded_on ? "Last sent " + esc(K.fmt(K.D(j.last_reminded_on))) : "No reminder sent yet"}</span></span></span>${chev()}</button>` : ""}
+      ${owes(j) && nx?.second?.act !== "remind" ? `<button class="row" type="button" data-act="remind" data-id="${j.id}"><span class="lead">${icon("message", "icon tint")}<span style="min-width:0"><span class="t">Send Reminder…</span><span class="s" style="display:block">${j.last_reminded_on ? "Last sent " + esc(K.fmt(K.D(j.last_reminded_on))) : "No reminder sent yet"}</span></span></span>${chev()}</button>` : ""}
       ${c?.phone && !nx?.tel ? `<a class="row" href="${esc(telHref(c.phone))}"><span class="lead">${icon("phone", "icon tint")}<span style="min-width:0"><span class="t">Call ${esc(c.name.split(" ")[0])}</span><span class="s selectable" style="display:block">${esc(c.phone)}</span></span></span>${chev()}</a>` : ""}
-      ${lien ? `<a class="row" href="#lien/${lien.id}"><span class="lead">${icon("doc", "icon tint")}<span class="t">Lien Case</span></span>${chev('<span class="chip over">Open</span>')}</a>` : anyLien ? `<a class="row" href="#lien/${anyLien.id}"><span class="lead">${icon("doc", "icon tint")}<span class="t">Lien Case</span></span>${chev('<span class="chip done">Closed</span>')}</a>` : ""}
+      ${lien ? `<a class="row" href="#lien/${lien.id}"><span class="lead">${icon("doc", "icon tint")}<span class="t">Lien Case</span></span>${chev('<span class="chip soon">Open</span>')}</a>` : anyLien ? `<a class="row" href="#lien/${anyLien.id}"><span class="lead">${icon("doc", "icon tint")}<span class="t">Lien Case</span></span>${chev('<span class="chip done">Closed</span>')}</a>` : ""}
       ${overdue(j) && !lien ? `<button class="row" type="button" data-act="start-lien" data-id="${j.id}"><span class="lead">${icon("doc", "icon tint")}<span class="t">Start Lien Case…</span></span>${chev()}</button>` : ""}
     </div>
     <div class="twocol">
@@ -1237,9 +1325,9 @@ function renderJob(id) {
         </div></section>
       <section class="group" aria-labelledby="detH"><h2 class="ghead" id="detH">Details</h2>
         <div class="box"><dl class="kv">
-          ${kvRow("Customer", c ? `<a class="kvgo" href="#customer/${c.id}">${esc(c.name)}${icon("chev", "icon kvchev")}</a>` : "None", { text: c?.name })}
+          ${c ? `<div class="kvrow"><dt>Customer</dt><dd><a class="kvgo" href="#customer/${c.id}">${esc(c.name)}${icon("chev", "icon kvchev")}</a></dd></div>` : `<dt>Customer</dt><dd>None</dd>`}
           ${j.kind === "property" ? `${kvRow("Address", esc(p.address || "—"), { long: !!p.address })}<dt>County</dt><dd>${esc(p.county || "—")}</dd>`
-          : `${kvRow(j.kind === "equipment" ? "Equipment" : "Car", esc([v.year, v.make, v.model].filter(Boolean).join(" ") || "—"), { text: [v.year, v.make, v.model].filter(Boolean).join(" ") })}<dt class="vin">${j.kind === "equipment" ? "Serial" : "VIN"}</dt><dd class="mono vin">${esc(v.vin || "—")}</dd><dt class="vin">Plate</dt><dd class="vin">${esc(v.plate || "—")}</dd>`}
+          : `${kvRow(j.kind === "equipment" ? "Equipment" : "Car", esc([v.year, v.make, v.model].filter(Boolean).join(" ") || "—"), { long: false })}<dt class="vin">${j.kind === "equipment" ? "Serial" : "VIN"}</dt><dd class="mono vin">${esc(v.vin || "—")}</dd><dt class="vin">Plate</dt><dd class="vin">${esc(v.plate || "—")}</dd>`}
           <dt class="long">Work</dt><dd class="long">${work ? esc(work) : `<span style="color:var(--label-2)">Not described yet</span>`}${j.description ? `<div class="small">${esc(j.description)}</div>` : ""}</dd>
           ${j.insurance && (j.insurance.insurer || j.insurance.claim) ? `<dt class="long">Insurance</dt><dd class="long">${esc([j.insurance.insurer, j.insurance.claim && "Claim #" + j.insurance.claim].filter(Boolean).join(" · "))}${j.insurance.adjuster ? `<div class="small">Adjuster: ${esc([j.insurance.adjuster, j.insurance.adjuster_phone].filter(Boolean).join(" · "))}</div>` : ""}${+j.insurance.deductible ? `<div class="small">Deductible: ${money(j.insurance.deductible)}</div>` : ""}</dd>` : ""}
           ${j.completed_on ? `<dt>Work done</dt><dd>${esc(K.fmt(K.D(j.completed_on)))}</dd>` : ""}${j.invoiced_on ? `<dt>Invoiced</dt><dd>${esc(K.fmt(K.D(j.invoiced_on)))}</dd>` : ""}
@@ -1603,6 +1691,7 @@ function stageInvoice(j) {
   $("siForm").addEventListener("submit", async e => {
     e.preventDefault();
     const how = e.submitter?.dataset.how || "done";
+    if (!navigator.onLine && (how === "text" || how === "email")) { toast(NEEDS_NET); return; }
     const pw = how === "print" ? window.open("", "_blank") : null; // open now, while it still counts as a tap, so it isn't blocked
     const amt = parseMoney(val("siAmt"));
     const bad = m => { if (pw) pw.close(); fieldErr("siAmt", m); $("siAmt").focus(); };
@@ -2039,7 +2128,7 @@ function renderMoney() {
   const everInvoiced = S.jobs.some(j => ["invoiced", "paid"].includes(j.status));
   const late = open.filter(x => x.age >= 30); const lateAmt = late.reduce((a, x) => a + x.bal, 0);
   const chip = (key, label, amt, n, color) => { const on = arBucket === key; const none = key !== "all" && !n;
-    return `<button class="chipbtn agechip bucket ${key}" type="button" role="radio" aria-checked="${on}" data-bucket="${key}" ${none ? 'aria-disabled="true"' : ""} aria-label="${esc(`${label}: ${money(amt)}, ${plural(n, "invoice")}`)}"><span class="ck">${icon("check")}</span>${color ? `<span class="sw" style="background:${color}" aria-hidden="true"></span>` : ""}<span class="bl">${esc(label)} · <b class="num">${money(amt)}</b></span></button>`; };
+    return `<button class="chipbtn agechip bucket ${key}" type="button" role="radio" aria-checked="${on}" data-bucket="${key}" ${none ? 'aria-disabled="true"' : ""} aria-label="${esc(`${label}: ${money(amt)}, ${plural(n, "invoice")}`)}"><span class="ck">${icon("check")}</span>${color ? `<span class="sw" style="background:${color}" aria-hidden="true"></span>` : ""}<span class="bl"><span class="al">${esc(label)}</span> <b class="num">${money(amt)}</b></span></button>`; };
   $("main").innerHTML = `
     <div class="pagehead"><h1 class="large">Money Owed</h1>
       <div class="bignum">${money(total)}</div>
@@ -2053,7 +2142,7 @@ function renderMoney() {
     <div class="list">${shown.length ? shown.map(({ j, age, bal }) => { const c = cust(j.customer_id); const lien = openLien(j.id);
       return `<div class="row owerow" data-href="job/${j.id}"><div style="min-width:0"><a class="t jname" href="#job/${j.id}">${esc(c?.name || "No customer")}</a><div class="owe-amt num">${money(bal)}</div>
         <div class="s">${esc(vehicleText(j))} · ${plural(age, "day")}${+j.amount_paid ? ` · paid ${money(j.amount_paid)} of ${money(j.amount)}` : ""}${j.last_reminded_on ? ` · reminded ${daysSince(j.last_reminded_on) === 0 ? "today" : plural(daysSince(j.last_reminded_on), "day") + " ago"}` : ""}</div>
-        ${age >= 30 || lien ? `<div class="chips" style="margin-top:4px;gap:6px">${overdueChip(age, age > 90 ? "Overdue · over 90 days" : "Overdue")}${lien ? `<span class="chip over">${icon("doc")}Lien case open</span>` : ""}</div>` : ""}</div>
+        ${age >= 30 || lien ? `<div class="chips" style="margin-top:4px;gap:6px">${overdueChip(age, overdueText(age))}${lien ? `<span class="chip soon">${icon("doc")}Lien case open</span>` : ""}</div>` : ""}</div>
         ${chev(`<span class="v strong num">${money(bal)}</span>`)}
         <div class="acts">
           <button class="btn sm" type="button" data-act="remind" data-id="${j.id}">Send Reminder…</button>
@@ -2066,7 +2155,6 @@ function renderMoney() {
     ${(() => { const wo = S.jobs.filter(writtenOff); if (!wo.length) return ""; const t = wo.reduce((a, j) => a + balance(j), 0);
       return `<details class="panel"><summary>Written Off · ${wo.length} · ${money(t)}</summary><div class="inner"><p class="hint" style="margin:0 0 10px">Invoices whose lien case you closed without payment. They aren't counted above. To try collecting again, open the job, open its lien case, then tap Reopen Case.</p>
         <div class="list">${wo.map(j => `<a class="row" href="#job/${j.id}"><div style="min-width:0"><span class="t">${esc(cust(j.customer_id)?.name || "No customer")}</span><div class="s">${esc(vehicleText(j))} · ${money(balance(j))} unpaid</div></div>${chev()}</a>`).join("")}</div></div></details>`; })()}`;
-  { const row = $("main").querySelector(".agescroll"), on = row && row.querySelector('[aria-checked="true"]'); if (row && on) row.scrollLeft = Math.max(0, on.offsetLeft - row.offsetLeft - 8); }
 }
 
 // ================= CUSTOMERS =================
@@ -2074,7 +2162,7 @@ function renderCustomers() {
   const row = c => {
     const js = S.jobs.filter(j => j.customer_id === c.id); const o = js.filter(owes).reduce((a, j) => a + balance(j), 0);
     const oage = Math.max(0, ...js.filter(owes).map(j => ageDays(j) ?? 0));
-    return `<a class="row" href="#customer/${c.id}"><div style="min-width:0"><div class="t">${esc(c.name)}</div><div class="s">${esc([c.phone || (!c.email ? "No phone or email" : ""), plural(js.length, "job")].filter(Boolean).join(" · "))}</div>${c.email ? `<div class="s">${esc(c.email)}</div>` : ""}${o ? `<div style="margin-top:4px">${oage >= 30 ? overdueChip(oage, `${money(o)} owed · overdue`) : `<span class="chip up num">${money(o)} owed</span>`}</div>` : ""}</div>
+    return `<a class="row" href="#customer/${c.id}"><div style="min-width:0"><div class="t">${esc(c.name)}</div><div class="s">${esc([c.phone || (!c.email ? "No phone or email" : ""), plural(js.length, "job")].filter(Boolean).join(" · "))}</div>${c.email ? `<div class="s">${esc(c.email)}</div>` : ""}${o ? `<div class="chips" style="margin-top:4px;gap:6px"><span class="chip up num">${money(o)} owed</span>${oage >= 30 ? overdueChip(oage, overdueText(oage)) : ""}</div>` : ""}</div>
       ${chev()}</a>`;
   };
   $("main").innerHTML = `
@@ -2499,10 +2587,10 @@ function renderSettings() {
       <div style="display:grid;gap:24px;min-width:0">
         <section class="group" aria-labelledby="stTeamH"><h2 class="ghead" id="stTeamH">Team</h2>
           <div class="list">
-            <div class="row"><span class="lead">${icon("person")}<span class="member"><span class="memail">Shop owner${S.isDale ? ` · <span class="selectable">${esc(S.user.email)}</span> (you)` : ""}</span></span></span></div>
-            ${S.members.filter(m => m.active).map(m => `<div class="row"><span class="lead">${icon("person")}<span class="member"><span class="memail selectable">${esc(m.email || "Team member")}${m.user_id === S.user.id ? " (you)" : ""}</span>${m.co_owner ? `<span><span class="chip done">Co-owner</span></span>` : ""}</span></span>
+            <div class="row"><span class="lead">${icon("person")}<span class="member"><span class="memail">Shop owner${S.isDale ? " (you)" : ""}</span>${S.isDale ? `<span class="small selectable mail">${esc(S.user.email)}</span>` : ""}</span></span></div>
+            ${S.members.filter(m => m.active).map(m => `<div class="row"><span class="lead">${icon("person")}<span class="member"><span class="memail">Team member${m.user_id === S.user.id ? " (you)" : ""}</span>${m.email ? `<span class="small selectable mail">${esc(m.email)}</span>` : ""}${m.co_owner ? `<span><span class="chip done">Co-owner</span></span>` : ""}</span></span>
               ${S.isOwner && m.user_id !== S.user.id ? `<div class="acts"><button class="btn sm" type="button" data-act="toggle-coowner" data-id="${m.user_id}">${m.co_owner ? "Make Regular Member…" : "Make Co‑owner…"}</button><button class="btn sm destructive" type="button" data-act="rm-member" data-id="${m.user_id}">Remove from Shop…</button></div>` : ""}</div>`).join("")}
-            ${S.invites.filter(i => i.active).map(i => `<div class="row"><span class="lead">${icon("clock")}<span class="member"><span class="memail selectable">${esc(i.email)}</span><span class="small">Invited. Hasn't signed in yet.</span></span></span>${S.isOwner ? `<div class="acts"><button class="btn sm destructive" type="button" data-act="rm-invite" data-id="${esc(i.email)}">Cancel Invite</button></div>` : ""}</div>`).join("")}
+            ${S.invites.filter(i => i.active).map(i => `<div class="row"><span class="lead">${icon("clock")}<span class="member"><span class="memail">Invited</span><span class="small selectable mail">${esc(i.email)}</span><span class="small">Hasn't signed in yet.</span></span></span>${S.isOwner ? `<div class="acts"><button class="btn sm destructive" type="button" data-act="rm-invite" data-id="${esc(i.email)}">Cancel Invite</button></div>` : ""}</div>`).join("")}
             ${S.isOwner ? r("team", "Add Team Member…", "", "add-member", "", "") : ""}
           </div>
           <p class="gfoot">People who can sign in and use the portal. Co‑owners can also change shop info and the team.</p></section>
@@ -2604,7 +2692,7 @@ document.addEventListener("click", async e => {
   if (t.dataset.bucket) { if (t.getAttribute("aria-disabled") === "true") return; setMoneyFilter(t.dataset.bucket); const nb = document.querySelector(`.agechip[data-bucket="${arBucket}"]`); if (nb) nb.focus({ preventScroll: true }); return; }
   if (t.dataset.doc && !t.dataset.act) { currentDoc = t.dataset.doc; renderDocs(); const nb = document.querySelector(`.docbtn[data-doc="${currentDoc}"]`); if (nb) nb.focus(); return; }
   if (t.dataset.paypick) { const j = jobById(t.dataset.paypick); await closeModal(true); if (j) payModal(j, { fromPick: true }); return; }
-  if (t.dataset.remsend) { const j = jobById(id); if (j) remSend(t.dataset.remsend, j, t); return; }
+  if (t.dataset.remsend) { if (!navigator.onLine && t.dataset.remsend !== "copy") { toast(NEEDS_NET); return; } const j = jobById(id); if (j) remSend(t.dataset.remsend, j, t); return; }
   if (t.dataset.ajchip) { const el = $(t.dataset.for || "ajWork"); if (!el) return; el.value = workToggle(el.value, t.dataset.ajchip); syncWorkChips(el.id); modalDirty = true; if (el.id === "ajWork" && AJ && $("ajForm")) saveDraft(); return; }
   // add-a-job form
   if (AJ && $("ajForm")) {
@@ -2617,7 +2705,8 @@ document.addEventListener("click", async e => {
   const j = id ? jobById(id) : null;
   const OFFLINE_OK = new Set(["close", "back", "all-tasks", "new-job", "new-job-for", "search", "tip-off", "text-size", "aj-unpick", "print-doc", "copy-doc", "retry-queue", "discard-queue", "pause-upload", "resume-upload", "invoice", "print-invoice", "backup", "install", "print-help", "big-text"]);
   const QUEUE_OK = new Set(["stage-start", "stage-done", "stage-invoice", "stage-back", "pay", "pay-pick"]);
-  if (!navigator.onLine && !OFFLINE_OK.has(act) && !QUEUE_OK.has(act)) { if (t.type === "checkbox") t.checked = !t.checked; toast("That needs the internet. While offline you can still add jobs, photos and payments and move jobs along."); return; }
+  // Copy Message in a send sheet works offline; Text and Email there need the internet
+  if (!navigator.onLine && (act === "link-send" ? t.dataset.how !== "copy" : !OFFLINE_OK.has(act) && !QUEUE_OK.has(act))) { if (t.type === "checkbox") t.checked = !t.checked; toast(NEEDS_NET); return; }
   if (j && j._pending && !OFFLINE_OK.has(act) && !QUEUE_OK.has(act)) { toast("This job is still uploading. Try again in a minute."); return; }
   switch (act) {
     case "close": e.preventDefault(); if (t.tagName === "A") { await closeModal(true); go(t.getAttribute("href").slice(1)); } else closeModal(); return;
@@ -2628,7 +2717,7 @@ document.addEventListener("click", async e => {
     case "link-off": return j && linkOff(j);
     case "link-preview": e.preventDefault(); return j && linkPreview(j, t);
     case "print-help": return printText("Shop Portal help", "DALE'S AUTO BODY · SHOP PORTAL\nHow to use it\n\n" + HELP.map(([a, b], i) => `${i + 1}. ${a.toUpperCase()}\n   ${b}`).join("\n\n") + "\n\nWebsite: daleskc.com/portal");
-    case "big-text": { const on = !document.documentElement.classList.contains("big"); setBig(on); if (!$("overlay").hidden) await closeModal(true); const fromToday = parseHash().view === "home"; route(!fromToday); if (fromToday) window.scrollTo(0, 0); toast(on ? "Larger Text is on. You can turn it off in Settings." : "Larger Text is off.", null, { ok: true }); return; }
+    case "big-text": { const on = !document.documentElement.classList.contains("big"); setBig(on); if (!$("overlay").hidden) await closeModal(true); const fromToday = parseHash().view === "home"; route(!fromToday); if (fromToday) window.scrollTo(0, 0); toast(on ? "Larger Text is on." : "Larger Text is off.", on ? { label: "Undo", run: () => { setBig(false); route(true); toast("Larger Text is off.", null, { ok: true }); } } : null, { ok: true }); return; }
     case "text-size": { setBig(t.type === "checkbox" ? t.checked : id === "big"); route(true); const sw = $("bigSw"); if (sw) sw.focus(); return; }
     case "tip-off": { tipOff = true; try { localStorage.setItem("dab.tipoff", "1"); } catch (e2) { /* private mode */ } route(true); return; }
     case "all-tasks": showAllTasks = !showAllTasks; return route(true);

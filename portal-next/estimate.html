@@ -251,14 +251,14 @@ a { color: var(--link); }
     if (preview) return; // Approve is disabled in a preview (see render); nothing is ever sent from one
     if (name.length < 2) { nameErr("Type your full name to approve the estimate."); $("nm").focus(); return; }
     nameErr("");
-    const b = $("approve"), label = b.textContent; b.disabled = true; setLabel(b, "Saving…"); setErr($("err"), "");
+    const b = $("approve"), label = b.textContent; b.disabled = true; setLabel(b, "Approving…"); setErr($("err"), "");
     try {
       const r = await fetch(FN, { method: "POST", headers: { "Content-Type": "application/json", apikey: KEY, Authorization: "Bearer " + KEY }, body: JSON.stringify({ t, action: "approve", name }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || "Couldn't save that. Try again.");
       justApproved = true; await load();
     } catch (ex) { setErr($("err"), /fetch|network/i.test(ex.message) ? "No internet connection. Try again." : ex.message); }
-    finally { b.disabled = false; if (b.textContent === "Saving…") { setLabel(b, label); keepTokens(b); } }
+    finally { b.disabled = false; if (b.textContent === "Approving…") { setLabel(b, label); keepTokens(b); } }
   });
   load();
 })();

@@ -163,6 +163,16 @@ h1, h2, h3 { overflow-wrap: anywhere; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .45; cursor: default; filter: none; }
 /* an unavailable primary (like a sheet's Save before the form is filled) looks iOS-disabled: grey, not pale rust */
 .btn.primary:disabled:not([aria-busy]), .btn.primary[aria-disabled="true"] { background: var(--fill-2); color: var(--label-3); opacity: 1; }
+/* offline: a send button looks unavailable and says why on itself ("Needs internet"); still focusable and tappable
+   (a tap explains). The note is readable (label-2), the verb is dimmed (label-3) */
+.needsnet[aria-disabled="true"] { cursor: default; }
+.btn.needsnet[aria-disabled="true"] { opacity: 1; flex-wrap: wrap; row-gap: 0; background: var(--fill); color: var(--label-3); box-shadow: none; filter: none; }
+.btn.needsnet[aria-disabled="true"] svg { opacity: .7; }
+.nnote { display: block; flex-basis: 100%; font-size: var(--t-footnote); font-weight: 500; color: var(--label-2); line-height: 1.3; }
+.row.needsnet .t, .choice.needsnet b { color: var(--label-3); }
+.row.needsnet .lead > svg { color: var(--label-3); }
+.row.needsnet .nnote, .choice.needsnet .nnote { font-weight: 500; margin-top: 2px; }
+.choice.needsnet { background: var(--bg-3); }
 @media (hover: hover) and (pointer: fine) { .btn:not(:disabled):hover { background: var(--fill-2); } .btn.primary:not(:disabled):hover { background: var(--accent); filter: brightness(1.08); } .btn.plain:not(:disabled):hover { background: var(--fill); } }
 .linkbtn { display: inline-flex; align-items: center; gap: 6px; text-align: start; text-wrap: balance; min-height: 2.75rem; min-width: 2.75rem; min-width: -webkit-fit-content; min-width: fit-content; padding: 0 8px; margin-inline: -8px; background: none; border: 0; border-radius: 8px; color: var(--link); cursor: pointer; font-size: var(--t-body); font-weight: 600; text-decoration: none; }
 .linkbtn:active { opacity: .55; }
@@ -235,7 +245,8 @@ input[type=search]::-webkit-search-cancel-button, input[type=search]::-webkit-se
 /* the car: Year, Make, Model (the same three fields in New Job and Edit Job); side by side when they fit, else stacked */
 .carfields { container-type: inline-size; }
 .grid.three { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-@container (min-width: 30rem) { .grid.three { grid-template-columns: minmax(0, .7fr) minmax(0, 1fr) minmax(0, 1.3fr); } }
+.grid.three > .field:first-child > input, .grid.three > .field:first-child > .clearable { max-width: 9rem; }
+@container (min-width: 27rem) { .grid.three { grid-template-columns: 8rem minmax(0, 1fr) minmax(0, 1.3fr); } .grid.three > .field:first-child > input, .grid.three > .field:first-child > .clearable { max-width: none; } }
 .grouplabel { grid-column: 1 / -1; font-size: var(--t-headline); font-weight: 600; color: var(--label); border-top: 1px solid var(--sep); padding-top: 16px; margin-top: 4px; }
 /* a group of fields under its own heading (the car: Year, Make, Model): a fieldset whose legend looks like .grouplabel */
 fieldset.fgroup { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 12px; }
@@ -335,27 +346,38 @@ label.row { cursor: pointer; }
 .okbig { width: 2.25rem; height: 2.25rem; border-radius: 50%; background: var(--green); color: var(--bg-2); display: grid; place-items: center; flex: none; }
 .okbig svg { width: 1.35rem; height: 1.35rem; }
 .okbig.neutral { background: var(--fill); color: var(--label-2); }
-/* label/value rows, decided per row: a short value (money, a date, VIN, plate, phone, a short car) sits on the
-   trailing edge of the same line; a long free-text value (.long: work, insurance, address, notes, email, a long car)
-   always goes under its label, left-aligned. The label column gives way first, so a short value never wraps. */
+/* label/value rows, decided per row: a value sits on the trailing edge of its label's line when it fits there on
+   one line; when it doesn't (app.js measures each row after drawing and whenever the width or text size changes),
+   the row stacks (.stack): the value goes under its label, left-aligned. A long free-text value (.long: work,
+   insurance, address, notes, email) always goes under its label. Labels never wrap mid-label; a VIN never breaks. */
 .kv { display: grid; grid-template-columns: minmax(min-content, 1fr) minmax(0, max-content); gap: 0; margin: 0; }
 .kv dt, .kv dd { padding: 10px 0; border-top: 1px solid var(--sep); margin: 0; }
-.kv dt:first-of-type, .kv dt:first-of-type + dd { border-top: 0; }
-.kv dt { color: var(--label-2); padding-inline-end: 16px; }
+.kv > dt:first-child, .kv > dt:first-child + dd, .kv > .kvrow:first-child > dt, .kv > .kvrow:first-child > dd { border-top: 0; }
+.kv dt { color: var(--label-2); padding-inline-end: 16px; white-space: nowrap; }
 .kv dd { overflow-wrap: break-word; min-width: 0; text-align: end; -webkit-user-select: text; user-select: text; }
 .kv dd .small { text-align: end; }
 .kv dd a { display: inline-flex; align-items: center; min-height: 2.75rem; margin-block: -10px; }
-.kv dt.long, .kv dd.long { grid-column: 1 / -1; contain: inline-size; } /* a long value never widens the label column */
-.kv dt.long { padding-bottom: 2px; padding-inline-end: 0; }
-.kv dd.long { text-align: start; border-top: 0; padding-top: 0; }
-.kv dd.long .small { text-align: start; }
-.kv dd.long a { margin-block: -6px; }
-.kv a.kvgo { gap: 4px; } .kv a.kvgo .kvchev { width: 1em; height: 1em; color: var(--label-3); stroke-width: 2.5; }
-/* the VIN (17 characters) is short but wide: in a narrow box it goes under its label instead of breaking in two */
-.box:has(> .kv) { container-type: inline-size; }
-/* VIN and Plate: both trailing when a 17-character VIN fits beside its label, otherwise both stacked */
-@container (max-width: 17rem) { .kv dt.vin, .kv dd.vin { grid-column: 1 / -1; contain: inline-size; } .kv dt.vin { padding-bottom: 2px; } .kv dd.vin { text-align: start; border-top: 0; padding-top: 0; overflow-wrap: normal; } }
-.kv dd .fwarn { justify-content: flex-end; } .kv dd.long .fwarn { justify-content: flex-start; }
+.kv dt.long, .kv dd.long, .kv dt.stack, .kv dd.stack { grid-column: 1 / -1; contain: inline-size; } /* a long value never widens the label column */
+.kv dt.long, .kv dt.stack { padding-bottom: 2px; padding-inline-end: 0; white-space: normal; }
+.kv dd.long, .kv dd.stack { text-align: start; border-top: 0; padding-top: 0; }
+.kv dd.long .small, .kv dd.stack .small { text-align: start; }
+.kv dd.long a, .kv dd.stack a { margin-block: -6px; }
+/* while app.js measures a row: everything on one line */
+.kv.kvmeasure dt, .kv.kvmeasure dd { white-space: nowrap; }
+/* the VIN (17 characters) never breaks: when it can't sit beside its label, the row stacks (VIN and Plate together) */
+.kv dd.vin { white-space: nowrap; overflow-wrap: normal; }
+.kv dd.mono.vin { overflow-wrap: normal; }
+/* a row that opens something (Customer on the job screen): plain label and value, a chevron, the whole row tappable */
+.kv > .kvrow { grid-column: 1 / -1; display: contents; }
+@supports (grid-template-columns: subgrid) {
+  .kv > .kvrow { display: grid; grid-template-columns: subgrid; position: relative; border-radius: 8px; cursor: pointer; }
+  .kv > .kvrow a.kvgo::after { content: ""; position: absolute; inset: 0; }
+  .kv > .kvrow:active { background: var(--fill); }
+  .kv > .kvrow a.kvgo:focus-visible { outline: none; }
+  .kv > .kvrow:has(a.kvgo:focus-visible) { box-shadow: inset 0 0 0 3px var(--focus); }
+}
+.kv a.kvgo { gap: 4px; color: var(--label); text-decoration: none; } .kv a.kvgo .kvchev { width: 1em; height: 1em; color: var(--label-3); stroke-width: 2.5; flex: none; }
+.kv dd .fwarn { justify-content: flex-end; } .kv dd.long .fwarn, .kv dd.stack .fwarn { justify-content: flex-start; }
 a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 .row .v { min-width: 0; }
 .twocol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); gap: 24px; align-items: start; }
@@ -368,6 +390,15 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 .content { min-width: 0; }
 .navbar { position: sticky; top: 0; z-index: 20; display: grid; grid-template-columns: minmax(2.75rem, 1fr) auto minmax(2.75rem, 1fr); align-items: center; gap: 8px; min-height: calc(var(--nav-h) + var(--safe-t)); padding: var(--safe-t) max(8px, var(--safe-r)) 0 max(8px, var(--safe-l)); background: var(--bar); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); border-bottom: 1px solid transparent; transition: border-color .2s ease-out; }
 .navbar.scrolled { border-bottom-color: var(--sep); }
+/* a screen with a large title (iOS scroll-edge appearance): before anything scrolls under the bar, the bar is the page
+   itself, with no material, no blur and no hairline, so there's no lighter band above the title. Once content goes
+   under it (.under, from the first pixel of scrolling) it gets the material and the hairline back. Detail screens
+   with a standard title keep the bar. Comes after the contrast and reduced-transparency rules below in effect
+   (higher specificity), so those settings get the same flat top. */
+.navbar.hastitle-large:not(.under) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; border-bottom-color: transparent; }
+.navbar.under { border-bottom-color: var(--sep); }
+/* every nav-bar button is the app tint: Back, Edit and the Search magnifier alike */
+.navbar .iconbtn { color: var(--link); }
 .nb-lead { justify-self: start; display: flex; align-items: center; }
 .nb-trail { justify-self: end; display: flex; align-items: center; gap: 4px; }
 .nb-title { font-size: min(var(--t-headline), 19px); font-weight: 600; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60vw; opacity: 1; transition: opacity .15s ease-out; }
@@ -572,10 +603,13 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 .agebar span { display: block; height: 100%; }
 /* age filter: labelled radio chips, a check mark on the selected one, the amount always visible */
 .agefilter { display: grid; gap: 8px; min-width: 0; }
-/* one row of age chips just above the list; slides sideways when they don't all fit (empty ages aren't shown) */
-.agescroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 4px; margin: -4px; scroll-padding-inline: 4px; overscroll-behavior-x: contain; }
-.agescroll::-webkit-scrollbar { display: none; }
-.agescroll > .chipbtn { flex: none; white-space: nowrap; }
+/* the age chips just above the list: compact, and they wrap onto a second line when they don't all fit, so every
+   chip is always in sight (empty ages aren't shown). Each keeps a 44pt-tall target */
+.agescroll { flex-wrap: wrap; gap: 6px; }
+.agescroll > .chipbtn { flex: none; white-space: nowrap; max-width: 100%; padding: 4px 11px; gap: 6px; font-size: var(--t-subhead); line-height: 1.2; }
+/* the age, then its amount under it: short chips, so two or more share a line */
+.agechip .bl { display: grid; text-align: start; }
+.agechip .bl .al { font-weight: 500; } .agechip .bl b { font-weight: 700; }
 .pagehead .agebar { height: .5rem; margin-top: 2px; }
 .agechip { font-weight: 500; border-radius: 14px; text-wrap: balance; }
 .agechip .sw { display: inline-block; width: .7rem; height: .7rem; border-radius: 3px; flex: none; }
@@ -620,6 +654,7 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 .savestate.err { color: var(--red); }
 .member { display: grid; gap: 4px; }
 .member .memail { overflow-wrap: break-word; min-width: 0; font-weight: 500; }
+.member .mail { display: block; min-width: 0; overflow-wrap: break-word; }
 
 /* ---------- invoice document (paper, in both appearances) ---------- */
 .inv { overflow-wrap: anywhere; background: #FFFFFF; color: #1A1F26; border-radius: var(--r-sm); padding: 24px; font-size: var(--t-callout); line-height: 1.5; border-top: 6px solid #0F2740; filter: var(--paper-filter); -webkit-user-select: text; user-select: text; box-shadow: 0 0 0 1px var(--sep); }
