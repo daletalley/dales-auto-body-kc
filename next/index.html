@@ -73,7 +73,7 @@
 }}
 
 /* Dynamic Type: on iPhone the root follows the Text Size setting */
-html{font-size:100%;-webkit-text-size-adjust:100%;scroll-padding-top:76px}
+html{font-size:100%;-webkit-text-size-adjust:100%;scroll-padding-top:calc(60px + env(safe-area-inset-top))}
 button{font:inherit}
 @supports (font: -apple-system-body){html{font:-apple-system-body}:root{--t-body:1rem}}
 *{box-sizing:border-box}
@@ -233,7 +233,8 @@ p,h3{text-wrap:pretty}
 .hours td{text-align:right;color:var(--label-2);white-space:nowrap}
 .hours tr.today th,.hours tr.today td{color:var(--label)}
 .hours tr.today th,.hours tr.today td{font-weight:600}
-.today-tag{margin-left:10px;font-size:var(--t-caption);font-weight:600;color:var(--bg);background:var(--label);padding:2px 8px;border-radius:6px;white-space:nowrap}
+.hours th .day{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.today-tag{margin-left:0;font-size:var(--t-caption);font-weight:600;color:var(--bg);background:var(--label);padding:2px 8px;border-radius:6px;white-space:nowrap}
 @container (max-width:14em){.hours tr{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--sep)}.hours th,.hours td{border:0;flex-basis:100%;text-align:left}.hours th{padding-bottom:0}.hours td{padding-top:.1rem}}
 .tz{color:var(--label-3);font-size:var(--t-footnote);margin-top:.75rem}
 .map{border-radius:var(--r);overflow:hidden;background:var(--bg-2);border:1px solid var(--sep);grid-column:1/-1;min-height:21rem}
@@ -442,8 +443,7 @@ footer a:active{opacity:.6}
     else if (d >= 1 && d <= 4) { c = 'closed'; main = 'Closed'; sub = 'Opens tomorrow at 10 AM'; }
     else if (d === 5) { c = 'closed'; main = 'Closed'; sub = 'Opens Monday at 10 AM'; }
     else if (m >= 600 && m < 1080) { c = 'appt'; main = 'Weekends by appointment'; sub = 'Call to set a time'; }
-    else if (m < 600) { c = 'closed'; main = 'Closed'; sub = 'Weekend appointments from 10 AM'; }
-    else if (d === 6) { c = 'closed'; main = 'Closed'; sub = 'Sunday appointments from 10 AM'; }
+    else if (m < 600 || d === 6) { c = 'closed'; main = 'Closed'; sub = 'Weekends by appointment'; }
     else { c = 'closed'; main = 'Closed'; sub = 'Opens Monday at 10 AM'; }
     sub = sub.replace(/(\d+) (AM|PM)/g, '$1\u00a0$2');
     const html = `<i aria-hidden="true"></i><span class="st-t"><b>${main}</b><span>${sub}</span></span>`;
@@ -455,7 +455,9 @@ footer a:active{opacity:.6}
       const on = +tr.dataset.d === d, th = tr.querySelector('th');
       tr.classList.toggle('today', on);
       const tag = th.querySelector('.today-tag');
-      if (on && !tag) th.insertAdjacentHTML('beforeend', ' <span class="today-tag">Today</span>');
+      if (!th.querySelector('.day')) th.innerHTML = '<span class="day">' + th.innerHTML + '</span>';
+      const day = th.querySelector('.day');
+      if (on && !tag) day.insertAdjacentHTML('beforeend', '<span class="today-tag">Today</span>');
       if (!on && tag) tag.remove();
     });
   }
