@@ -4,12 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<title>Get the app | Dale's Auto Body Shop Portal</title>
+<title>Get Shop Portal | Dale's Auto Body</title>
 <meta name="theme-color" content="#f5eee2" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0d1c2a" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Dale's Shop">
+<meta name="apple-mobile-web-app-title" content="Shop Portal">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/icon-192.png">
@@ -61,15 +61,15 @@ ol li::before { content: counter(s); width: 2.375rem; height: 2.375rem; border-r
 </head>
 <body>
 <main class="wrap">
-  <div class="top"><img src="icons/icon-192.png" alt=""><div><div class="sub">Dale's Auto Body&nbsp;· Staff</div><h1>Get the shop app</h1></div></div>
+  <div class="top"><img src="icons/icon-192.png" alt=""><div><div class="sub">Dale's Auto Body&nbsp;· Staff</div><h1>Get Shop Portal</h1></div></div>
   <div class="note">For Dale's staff. Customers don't need this; use the link we texted you.</div>
 
-  <div class="card good" id="already" hidden><b>It's installed.</b><div>Open <b>Dale's Shop</b> from your home screen or desktop anytime.</div><a class="btn primary" href="./">Open Shop Portal</a></div>
+  <div class="card good" id="already" hidden><b>It's installed.</b><div>Open <b>Shop Portal</b> from your home screen or desktop anytime.</div><a class="btn primary" href="./">Open Shop Portal</a></div>
 
   <!-- Android / Chrome / Edge with a real install prompt -->
   <div class="card" id="promptCard" hidden>
-    <div>Tap the button. It puts a <b>Dale's Shop</b> icon on your <span id="where">home screen</span>.</div>
-    <button class="btn primary" id="installBtn" type="button">⬇ Install Dale's Shop</button>
+    <div>Tap the button. It puts a <b>Shop Portal</b> icon on your <span id="where">home screen</span>.</div>
+    <button class="btn primary" id="installBtn" type="button">⬇ Install Shop Portal</button>
   </div>
 
   <!-- iPhone / iPad Safari -->
@@ -147,7 +147,7 @@ ol li::before { content: counter(s); width: 2.375rem; height: 2.375rem; border-r
       else {
         const t = /Firefox/i.test(ua) ? "Firefox can't install it. Open <b>daleskc.com/portal</b> in <b>Chrome</b> or <b>Edge</b> and click the install icon <b>⊕</b> at the right end of the address bar. Or just bookmark it."
           : /Safari/i.test(ua) && !/Chrome/i.test(ua) ? "In Safari on a Mac: click <b>File → Add to Dock</b>."
-          : "Click the install icon <b>⊕</b> at the right end of the address bar, then <b>Install</b>. If you don't see it, use the browser menu → <b>Install Dale's Shop</b>.";
+          : "Click the install icon <b>⊕</b> at the right end of the address bar, then <b>Install</b>. If you don't see it, use the browser menu → <b>Install Shop Portal</b>.";
         $("deskText").innerHTML = t; show("deskCard");
       }
     }, 1500);

@@ -9,12 +9,12 @@
 <meta name="theme-color" content="#0E1F31" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Dale's Shop">
+<meta name="apple-mobile-web-app-title" content="Shop Portal">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/icon-192.png">
-<title>Today · Dale's Shop</title>
+<title>Today · Shop Portal</title>
 <link rel="preload" as="font" type="font/woff2" href="fonts/bebas-neue.woff2" crossorigin>
 <link rel="stylesheet" href="fonts/fonts.css">
 <style>
@@ -36,9 +36,13 @@
   --accent: #C83802; --on-accent: #FFFFFF; --accent-text: #C83802; --accent-soft: rgba(200,56,2,.10);
   /* one app tint for every tappable text: nav-bar items, links, the selected tab (rust, 4.5:1 or better on each page and card background) */
   --link: #C83802; --link-strong: #A93002; /* strong: the same tint on a tinted (rust-soft) background */
-  --red: #D70015; --red-soft: rgba(215,0,21,.08);
+  /* error/destructive: a crimson, about 30° of hue away from the rust tint so an error never reads as a link */
+  --red: #B8123F; --red-soft: rgba(184,18,63,.08);
   --green: #146C3C; --green-soft: rgba(20,108,60,.10);
   --warn: #8A5A00; --warn-soft: #FBEFD0;
+  /* invoice age ramp (Money chips, bar, overdue tags): green, yellow, deep amber, crimson. Never rust.
+     the -ink colour is for text on the -soft background (4.5:1); the plain colour is for swatches and the bar */
+  --age-0: #1E7B45; --age-30: #A88400; --age-30-ink: #6B5200; --age-30-soft: rgba(168,132,0,.16); --age-60: #A86400; --age-60-ink: #8A4F00; --age-60-soft: rgba(168,100,0,.14); --age-90: var(--red);
   --navy: #0F2740;
   --bar: rgba(251,248,243,.82); --bar-solid: #FBF8F3;
   --scrim: rgba(13,28,42,.38);
@@ -67,9 +71,10 @@
     --sep: rgba(255,255,255,.12); --border: #6E7F96;
     --accent: #C83802; --on-accent: #FFFFFF; --accent-text: #FF8A5B; --accent-soft: rgba(245,69,3,.16);
     --link: #FF8A5B; --link-strong: #FF8A5B;
-    --red: #FF6961; --red-soft: rgba(255,105,97,.12);
+    --red: #FF85A2; --red-soft: rgba(255,133,162,.12);
     --green: #5FD39A; --green-soft: rgba(95,211,154,.13);
     --warn: #E8BF57; --warn-soft: rgba(232,191,87,.14);
+    --age-0: #5FD39A; --age-30: #F2D04B; --age-30-ink: #F2D04B; --age-30-soft: rgba(242,208,75,.14); --age-60: #F2A93B; --age-60-ink: #F2A93B; --age-60-soft: rgba(242,169,59,.14);
     --bar: rgba(14,31,49,.80); --bar-solid: #0E1F31;
     --scrim: rgba(2,8,15,.6);
     --focus: #E8BF57;
@@ -78,10 +83,10 @@
   }
 }
 @media (prefers-contrast: more) {
-  :root { --label-2: #2E3A46; --label-3: #3B4754; --sep: rgba(13,28,42,.4); --border: #4A5866; --accent: #A32D00; --accent-text: #A32D00; --link: #A32D00; --link-strong: #A32D00; --red: #A8000F; --green: #0E5530; --warn: #6B4500; --bar: var(--bar-solid); }
+  :root { --label-2: #2E3A46; --label-3: #3B4754; --sep: rgba(13,28,42,.4); --border: #4A5866; --accent: #A32D00; --accent-text: #A32D00; --link: #A32D00; --link-strong: #A32D00; --red: #9A0830; --green: #0E5530; --warn: #6B4500; --bar: var(--bar-solid); --age-0: #0E5530; --age-30: #8A6A00; --age-30-ink: #5E4700; --age-60: #7A4600; --age-60-ink: #6B3D00; }
 }
 @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
-  :root { --label-2: #D2DAE6; --label-3: #BAC5D4; --sep: rgba(255,255,255,.34); --border: #A9B6C8; --accent: #A32D00; --accent-text: #FFB08F; --link: #FFB08F; --link-strong: #FFB08F; --red: #FF9C96; --green: #8EE6B9; --warn: #F5D58A; }
+  :root { --label-2: #D2DAE6; --label-3: #BAC5D4; --sep: rgba(255,255,255,.34); --border: #A9B6C8; --accent: #A32D00; --accent-text: #FFB08F; --link: #FFB08F; --link-strong: #FFB08F; --red: #FFB8CA; --green: #8EE6B9; --warn: #F5D58A; --age-0: #8EE6B9; --age-30: #F5D58A; --age-30-ink: #F5D58A; --age-60: #F5C07A; --age-60-ink: #F5C07A; }
 }
 @supports (font: -apple-system-body) { html { font: -apple-system-body; } }
 html { background: var(--bg); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; --toast-h: 0px; scroll-padding-top: calc(var(--nav-h) + var(--safe-t) + 8px); scroll-padding-bottom: calc(var(--tab-h) + var(--safe-b) + var(--toast-h) + 16px); }
@@ -96,6 +101,9 @@ body { margin: 0; text-wrap: pretty; font-family: var(--font); font-size: var(--
 a { color: var(--link); text-underline-offset: 3px; }
 button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 8px; }
+/* the focus ring appears at once: nothing ever animates outline or outline-color (controls without their own
+   transition get a short list instead of the default "all", so the reduced-motion rule below can't animate the ring either) */
+:where(a, button, input, select, textarea, summary, label, [tabindex]) { transition-property: background-color, opacity, transform, filter; }
 a:focus-visible, button:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline-color: var(--focus); }
 /* rows in a grouped list: the ring is drawn inside the row, so the list's rounded clipping never cuts it off */
 .list .row:focus-visible, .list .jrow:focus-visible, .pickl button:focus-visible, .sugg button:focus-visible, .srow:focus-visible, .panel > summary:focus-visible, .dangerzone summary:focus-visible { outline: none; box-shadow: inset 0 0 0 3px var(--focus); border-radius: inherit; }
@@ -140,6 +148,9 @@ h1, h2, h3 { overflow-wrap: anywhere; }
 .btn.block { width: 100%; }
 .btn.destructive { color: var(--red); }
 .btn.plain { background: transparent; color: var(--link); padding-inline: 8px; }
+/* tinted: a secondary button that fills something in for you (Paid in Full): rust tint with a hairline border */
+.btn.tinted { background: var(--accent-soft); color: var(--link-strong); box-shadow: inset 0 0 0 1px var(--link); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--link) 45%, transparent); }
+.btn.tinted:active { background: var(--fill-2); }
 .btn.plain:active { opacity: .55; background: transparent; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .45; cursor: default; filter: none; }
 /* an unavailable primary (like a sheet's Save before the form is filled) looks iOS-disabled: grey, not pale rust */
@@ -161,6 +172,8 @@ h1, h2, h3 { overflow-wrap: anywhere; }
 .chip svg { width: 1em; height: 1em; }
 .chip.over { background: var(--red-soft); color: var(--red); }
 .chip.soon { background: var(--warn-soft); color: var(--warn); }
+.chip.age30 { background: var(--age-30-soft); color: var(--age-30-ink); }
+.chip.age60 { background: var(--age-60-soft); color: var(--age-60-ink); }
 .chip.done, .chip.ready, .chip.paid { background: var(--green-soft); color: var(--green); }
 .chip.up, .chip.info, .chip.wait { background: var(--fill); color: var(--label-2); }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -193,14 +206,19 @@ h1, h2, h3 { overflow-wrap: anywhere; }
 .fmsg:empty, .fwarn:empty { display: none; }
 .fwarn { display: flex; gap: 6px; font-size: var(--t-callout); color: var(--warn); }
 .money { position: relative; }
-.money::before { content: "$"; position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--label-2); pointer-events: none; font-size: var(--t-body); }
-.money input { padding-left: 26px; }
+.money::before { content: "$"; position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--label-2); pointer-events: none; font-size: var(--t-body); line-height: 1; }
+/* the $ and the gap after it are sized in em, so they grow with the text and the digits never touch the $ */
+.money input { padding-left: calc(12px + .95em); }
 .clearable { position: relative; }
 .clearable input { padding-right: 46px; }
 input[type=search]::-webkit-search-cancel-button, input[type=search]::-webkit-search-decoration { -webkit-appearance: none; appearance: none; }
 .clearx { position: absolute; right: 1px; top: 50%; transform: translateY(-50%); width: 2.75rem; height: 2.75rem; border: 0; background: none; color: var(--label-3); cursor: pointer; display: grid; place-items: center; border-radius: 999px; }
 .clearx svg { width: 1.2rem; height: 1.2rem; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: 16px; }
+/* the car: Year, Make, Model (the same three fields in New Job and Edit Job); side by side when they fit, else stacked */
+.carfields { container-type: inline-size; }
+.grid.three { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+@container (min-width: 30rem) { .grid.three { grid-template-columns: minmax(0, .7fr) minmax(0, 1fr) minmax(0, 1.3fr); } }
 .grouplabel { grid-column: 1 / -1; font-size: var(--t-headline); font-weight: 600; color: var(--label); border-top: 1px solid var(--sep); padding-top: 16px; margin-top: 4px; }
 /* message boxes grow to show the whole message (app.js measures where field-sizing is missing, like older iPhones) */
 textarea.copybox { field-sizing: content; resize: none; overflow: hidden; width: 100%; min-height: 6rem; border: 1px solid var(--border); background: var(--bg-2); border-radius: var(--r-sm); padding: 12px; font-size: var(--t-body); line-height: 1.5; color: var(--label); }
@@ -228,7 +246,7 @@ textarea.copybox { field-sizing: content; resize: none; overflow: hidden; width:
 .more[open] summary::before { transform: rotate(45deg); }
 .sugg { border: 1px solid var(--sep); border-radius: var(--r-sm); overflow: hidden; margin-top: 4px; background: var(--bg-2); }
 .sugg button { display: flex; justify-content: space-between; gap: 10px; width: 100%; min-height: 2.875rem; text-align: start; background: none; border: 0; border-top: 1px solid var(--sep); padding: 10px 14px; color: var(--label); cursor: pointer; font-weight: 600; }
-.sugg button:first-child { border-top: 0; } .sugg button span { color: var(--label-2); font-weight: 400; flex: none; white-space: nowrap; }
+.sugg button:first-child { border-top: 0; } .sugg button > span { color: var(--label-2); font-weight: 400; flex: none; white-space: nowrap; }
 .sugg button:active { background: var(--fill); }
 /* a picked customer: the whole name wraps on its own line, then "Existing customer · phone"; Change on the trailing edge */
 .picked { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 8px 8px 8px 12px; min-height: 2.875rem; }
@@ -451,7 +469,7 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 /* ---------- Job page ---------- */
 /* stage tracker: five equal columns, each label centred under its circle (two lines if needed: "In / Shop").
    Sized in em of the label text, so when the labels can't fit (narrow phone or large text) it becomes a short vertical list. */
-.trackwrap { container-type: inline-size; font-size: min(var(--t-footnote), 14px); }
+.trackwrap { container-type: inline-size; font-size: var(--t-footnote); }
 .track { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .track li { position: relative; display: grid; justify-items: center; align-content: start; gap: 6px; text-align: center; padding-inline: 3px; min-width: 0; font-size: 1em; color: var(--label-2); font-weight: 500; line-height: 1.2; overflow-wrap: normal; hyphens: none; }
 /* labels: all on one line when every label fits; when they don't, every two-word label stacks the same way
@@ -485,6 +503,8 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 /* Send sheet: send buttons stacked, best first; Turn Off Link comes last, under all of them */
 .sendbtns { display: grid; gap: 12px; }
 .sendbtns > .btn { width: 100%; }
+.sendbtns > .preview { display: grid; gap: 0; }
+.sendbtns > .preview .linkbtn { justify-self: start; }
 .linkoff { display: grid; justify-items: start; gap: 0; padding-top: 4px; border-top: 1px solid var(--sep); }
 .linkoff .linkbtn { font-size: var(--t-subhead); font-weight: 500; margin-inline: -8px; }
 .linkoff .hint { font-size: var(--t-subhead); }
@@ -598,9 +618,10 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 .srow:active, .srow.on { background: var(--fill); }
 .srow .k { font-size: var(--t-footnote); font-weight: 600; color: var(--label-2); }
 .srow .s { font-size: var(--t-callout); color: var(--label-2); }
-.pickl { max-height: 22rem; overflow-y: auto; background: var(--bg-2); border-radius: var(--r-md); }
+/* pick lists grow with their content; the sheet body is the one thing that scrolls (no scroll box inside a sheet) */
+.pickl { background: var(--bg-2); border-radius: var(--r-md); overflow: clip; } /* clip (not hidden): a scroll box would let the sheet's grid squash it */
 .pickl button { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; gap: 4px 10px; width: 100%; min-height: 3.25rem; text-align: start; background: none; border: 0; border-top: 1px solid var(--sep); padding: 10px 14px; color: var(--label); cursor: pointer; font-size: var(--t-body); }
-.pickl button:first-child { border-top: 0; } .pickl button span { color: var(--label-2); font-size: var(--t-callout); }
+.pickl button:first-child { border-top: 0; } .pickl button > span { color: var(--label-2); font-size: var(--t-callout); }
 /* name on the first line, amount under it: a long name never squeezes into a narrow column */
 .pickl button { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; } .pickl button > span:first-child { grid-column: 1; overflow-wrap: anywhere; } .pickl button > span.num { grid-column: 1; grid-row: 2; } .pickl button > .chev { grid-column: 2; grid-row: 1 / span 2; }
 .pickl button:active { background: var(--fill); }

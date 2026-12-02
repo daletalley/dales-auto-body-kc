@@ -15,6 +15,8 @@ const setp = (o, p, v) => { const ks = p.split("."); let a = o; ks.slice(0, -1).
 const money = n => K.money(n) || "$0.00";
 const todayISO = () => K.iso(K.TODAY);
 const daysSince = iso => { const d = K.D(iso); return d ? Math.round((K.TODAY - d) / 864e5) : null; };
+// a stored timestamp as this device's calendar day (yyyy-mm-dd), for day counts
+const localISO = x => { const d = new Date(x); return Number.isNaN(+d) ? null : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 // ================= validation =================
@@ -149,7 +151,8 @@ document.addEventListener("focusout", e => {
 });
 
 // ---- status bar for confirmations and Undo: stays until your next action or until you dismiss it ----
-// "Next action" = a tap elsewhere, going to another screen, opening or closing a sheet, or scrolling a good distance.
+// "Next action" = tapping another control, going to another screen, opening or closing a sheet, or another save
+// (which shows its own bar). Scrolling or reading is not an action, so the bar (and its Undo) stays while you scroll.
 // It never covers a control: inside a sheet it takes its own row above the sheet's buttons; on a screen the page's
 // bottom padding grows by its height, so the last control can always be scrolled clear of it.
 let toastAt = 0, toastHash = "", toastY = 0, toastSheetY = 0;
@@ -197,16 +200,11 @@ function hideToast() {
   if (el.parentElement !== document.body) document.body.appendChild(el);
   document.documentElement.style.setProperty("--toast-h", "0px");
 }
-document.addEventListener("click", e => { if ($("toast").hidden || e.target.closest("#toast") || Date.now() - toastAt < 400) return; hideToast(); }, true);
+// only a tap on a control counts as your next action; a tap on empty space or on text leaves the bar where it is
+document.addEventListener("click", e => { if ($("toast").hidden || e.target.closest("#toast") || Date.now() - toastAt < 400) return; if (!e.target.closest("button,a[href],input,select,textarea,label,summary,[data-href],[role=radio],[role=button]")) return; hideToast(); }, true);
 window.addEventListener("hashchange", () => { if (!$("toast").hidden && location.hash !== toastHash) hideToast(); });
-document.addEventListener("scroll", e => {
-  const el = $("toast"); if (el.hidden) return;
-  const inSheet = el.classList.contains("insheet"); const sc = e.target;
-  if (inSheet ? !(sc.classList && sc.classList.contains("mbody")) : sc !== document) return;
-  const y = inSheet ? sc.scrollTop : window.scrollY;
-  if (Date.now() - toastAt < 700) { if (inSheet) toastSheetY = y; else toastY = y; return; } // the screen settling after a save isn't "you"
-  if (Math.abs(y - (inSheet ? toastSheetY : toastY)) > Math.max(160, innerHeight * .25)) hideToast();
-}, { capture: true, passive: true });
+// scrolling never hides the bar. On a screen, the page's bottom padding already includes the bar's height, so the
+// last control can always be scrolled clear of it; toastClear() moves a main button out from under it when it appears.
 
 // a button that does slow work shows a spinner and "Saving…" (or its data-busy text) and can't be tapped twice
 async function busy(btn, fn) {
@@ -406,6 +404,8 @@ const unbilled = j => j.status === "done" && !j._pending;
 const overdue = j => owes(j) && (ageDays(j) ?? 0) >= 30;
 const cust = id => S.customers.find(c => c.id === id);
 const jobById = id => S.jobs.find(j => j.id === id);
+// a payment's note without the method repeated ("Check #1042" under "$1,000.00 · Check" shows as "#1042")
+const payNote = pm => { const n = String(pm.note || "").trim(); const m = METHODS[pm.method]; return m && n.toLowerCase().startsWith(m.toLowerCase()) && !/^[a-z]/i.test(n.slice(m.length)) ? n.slice(m.length).replace(/^[\s:,.-]+/, "") : n; };
 const jobPays = j => S.payments.filter(p => p.job_id === j.id).sort((a, b) => (b.paid_on || "").localeCompare(a.paid_on || "") || (b.created_at || "").localeCompare(a.created_at || ""));
 const openLien = jobId => S.liens.find(l => l.job_id === jobId && l.status === "open");
 function vehicleText(j) {
@@ -415,8 +415,9 @@ function vehicleText(j) {
 // the work description; older jobs saved with Work left blank got the placeholder title "Estimate", which isn't work
 const workText = j => { const t = String(j.title || "").trim(); return t && !(t === "Estimate" && !String(j.description || "").trim()) ? t : ""; };
 const jobName = j => `${cust(j.customer_id)?.name || "No customer"} · ${vehicleText(j)}`;
-// one look for "overdue" everywhere (Money rows, Customers, Jobs): over 90 days is red, 30 to 90 days amber, each with an icon
-const overdueChip = (age, text) => age > 90 ? `<span class="chip over">${icon("exclam")}${text}</span>` : age >= 30 ? `<span class="chip soon">${icon("clock")}${text}</span>` : "";
+// one look for "overdue" everywhere (Money rows, Customers, Jobs), on the same age colours as the Money chips and bar:
+// 30 to 60 days yellow, 60 to 90 deep amber, over 90 crimson, each with an icon
+const overdueChip = (age, text) => age > 90 ? `<span class="chip over">${icon("exclam")}${text}</span>` : age > 60 ? `<span class="chip age60">${icon("clock")}${text}</span>` : age >= 30 ? `<span class="chip age30">${icon("clock")}${text}</span>` : "";
 function stageChip(j) {
   if (j.status === "paid") return `<span class="chip paid">${icon("check")}Paid</span>`;
   if (j.status === "done") return `<span class="chip soon">Not invoiced</span>`;
@@ -768,7 +769,7 @@ let deferredInstall = null;
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferredInstall = e; const b = document.getElementById("installBtn"); if (b) b.hidden = false; });
 
 // ================= routing =================
-const LEGAL = `<p class="legal">Private shop portal for Dale's Auto Body. Lien letters are drafts for Dale to review and sign. This is not legal advice. Kansas deadlines summarized November 2026 from K.S.A. 58-201 et seq., 8-1101 et seq., 60-1101 et seq. and Division of Vehicles forms.</p>`;
+const LEGAL = `<p class="legal">Shop Portal is private to Dale's Auto Body. Lien letters are drafts for Dale to review and sign. This is not legal advice. Kansas deadlines summarized November 2026 from K.S.A. 58-201 et seq., 8-1101 et seq., 60-1101 et seq. and Division of Vehicles forms.</p>`;
 const TOP = ["home", "jobs", "money", "customers", "settings"];
 const TAB_OF = { home: "home", jobs: "jobs", job: "jobs", money: "money", liens: "money", lien: "money", customers: "customers", customer: "customers", settings: "settings", help: "settings" };
 const TITLES = { home: "Today", jobs: "Jobs", job: "Job", money: "Money Owed", customers: "Customers", customer: "Customer", liens: "Lien Cases", lien: "Lien Case", settings: "Settings", help: "Help" };
@@ -777,6 +778,15 @@ const ROUTE_KEY = "dab.route.v1";
 let curTab = null, tabState = {}, navStack = [], lastHash = location.hash, restoring = null;
 try { tabState = JSON.parse(localStorage.getItem("dab.tabs.v1") || "{}") || {}; } catch (e) { tabState = {}; }
 // reopen where you left off: last screen and scroll position
+// a screen's address: "#view/id", optionally with "?key=value" (Money's age filter "#money?age=b90", or
+// "#jobs?show=in_progress" to scroll to a group). The query is part of the address, so Back and the tab bar keep it.
+function parseHash(h = location.hash) {
+  const raw = String(h || "").replace(/^#/, ""); const qi = raw.indexOf("?");
+  const path = qi < 0 ? raw : raw.slice(0, qi); const [view, id] = (path || "home").split("/");
+  return { view: view || "home", id, q: new URLSearchParams(qi < 0 ? "" : raw.slice(qi + 1)) };
+}
+// what a tab remembers: the address without a one-time "show" (scroll-to) hint
+const tabMemo = h => { const { q } = parseHash(h); if (!q.has("show")) return h; q.delete("show"); const base = h.split("?")[0]; const rest = q.toString(); return rest ? base + "?" + rest : base; };
 function restoreRoute() {
   if (location.hash && location.hash !== "#") return;
   try { const r = JSON.parse(localStorage.getItem(ROUTE_KEY) || "null"); if (r && r.hash && r.hash.length > 1 && !/access_token|type=recovery/.test(r.hash)) { history.replaceState(null, "", r.hash); lastHash = r.hash; restoring = r; } } catch (e) { /* storage blocked */ }
@@ -807,7 +817,7 @@ function parentOf(view) {
   return { lien: "liens", liens: "money", help: "settings" }[view] || "home";
 }
 function goBack() {
-  const [view] = (location.hash.slice(1) || "home").split("/");
+  const { view } = parseHash();
   if (navStack.length > 1) { history.back(); return; }
   go(parentOf(view));
 }
@@ -829,10 +839,10 @@ function navBar(view, id) {
 function route(keepScroll, fromNav) {
   if ($("appView").hidden) return;
   if (/type=recovery|access_token/.test(location.hash)) return;
-  const [view, id] = (location.hash.slice(1) || "home").split("/");
+  const { view, id, q } = parseHash();
   if (TOP.includes(view)) curTab = view; else if (!curTab || !fromNav) curTab = curTab || TAB_OF[view] || "home";
   if (!navStack.length) navStack.push(location.hash || "#home");
-  tabState[curTab] = location.hash || "#" + curTab;
+  tabState[curTab] = tabMemo(location.hash || "#" + curTab);
   try { localStorage.setItem("dab.tabs.v1", JSON.stringify(tabState)); localStorage.setItem(ROUTE_KEY, JSON.stringify({ hash: location.hash || "#home", y: keepScroll ? Math.round(window.scrollY) : 0 })); } catch (e) { /* storage blocked */ }
   document.querySelectorAll("[data-nav]").forEach(a => { if (a.dataset.nav === curTab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   const views = { home: renderHome, jobs: renderJobs, job: () => renderJob(id), money: renderMoney, customers: renderCustomers, customer: () => renderCustomer(id), liens: renderLiens, lien: () => renderLien(id), settings: renderSettings, help: renderHelp };
@@ -841,8 +851,11 @@ function route(keepScroll, fromNav) {
   $("main").dataset.view = views[view] ? view : "home"; $("navbar").dataset.view = $("main").dataset.view;
   (views[view] || renderHome)();
   badges();
-  document.title = `${TITLES[view] || "Today"} · Dale's Shop`;
+  document.title = `${TITLES[view] || "Today"} · Shop Portal`;
   if (restoring) { const y = restoring.y || 0; restoring = null; requestAnimationFrame(() => window.scrollTo(0, y)); return; }
+  // "show": a row on Today named a group on this screen, so open the screen at that group
+  const show = !keepScroll && q.get("show"); const target = show && { in_progress: "lane-in_progress", unbilled: "unbH" }[show] && $({ in_progress: "lane-in_progress", unbilled: "unbH" }[show]);
+  if (target) { window.scrollTo(0, 0); target.tabIndex = -1; const sec = target.closest("section") || target; requestAnimationFrame(() => { sec.scrollIntoView({ block: "start", behavior: "auto" }); target.focus({ preventScroll: true }); }); return; }
   if (!keepScroll) { window.scrollTo(0, 0); if (fromNav) $("main").focus({ preventScroll: true }); }
 }
 const go = h => { if (location.hash === "#" + h) route(); else location.hash = h; };
@@ -941,9 +954,16 @@ function buildTasks() {
       acts: [...(c?.phone ? [{ label: `Call ${c.name.split(" ")[0]}`, tel: c.phone, primary: true }] : []), { label: "Car's Here: Start Work", act: "stage-start", id: j.id }] });
     if (j.status === "done") T.push({ rank: 15, cls: "", icon: "doc", t: `Invoice ${who}`, s: `${vehicleText(j)} · work done ${j.completed_on ? K.fmt(K.D(j.completed_on)) : ""}${+j.amount ? ` · ${money(j.amount)}` : " · no price entered yet"}`,
       acts: [{ label: "Create Invoice…", act: "stage-invoice", id: j.id }, { label: "Open Job", href: "job/" + j.id }] });
-    const age = daysSince(j.created_at?.slice(0, 10)) ?? 0;
-    if (j.status === "estimate" && !j.approved_at && age >= 14) T.push({ rank: 60, cls: "", t: `Follow up on ${who}'s estimate`, s: `${vehicleText(j)} · estimate is ${plural(age, "day")} old`,
-      acts: [...(c?.phone ? [{ label: `Call ${c.name.split(" ")[0]}`, tel: c.phone }] : []), { label: "Open Job", href: "job/" + j.id }] });
+    // an estimate nobody has sent yet is a to-do from day one; once its link is out, follow up 14 days after sending it
+    if (j.status === "estimate" && !j.approved_at) {
+      const link = activeLink(j); const first = c?.name ? c.name.split(" ")[0] : "";
+      const age = daysSince(j.created_at?.slice(0, 10)) ?? 0;
+      if (!link) T.push({ rank: 30, cls: "", icon: "share", t: first ? `Send ${first}'s estimate` : "Send the estimate", s: `${vehicleText(j)}${+j.amount ? " · " + money(j.amount) : " · no price yet"} · ${age === 0 ? "made today" : `made ${plural(age, "day")} ago`}, not sent yet`,
+        acts: [{ label: "Send Estimate…", act: "cust-link", id: j.id, busy: "Opening…" }, { label: "Open Job", href: "job/" + j.id }] });
+      else { const sent = daysSince(localISO(link.created_at)) ?? 0;
+        if (sent >= 14) T.push({ rank: 60, cls: "", t: `Follow up on ${who}'s estimate`, s: `${vehicleText(j)} · sent ${plural(sent, "day")} ago${link.viewed_at ? ", opened" : ", not opened yet"}`,
+          acts: [...(c?.phone ? [{ label: `Call ${first}`, tel: c.phone }] : []), { label: "Open Job", href: "job/" + j.id }] }); }
+    }
   });
   return T.sort((a, b) => a.rank - b.rank);
 }
@@ -951,7 +971,7 @@ function buildTasks() {
 // Plain to-dos are neutral: no coloured bar, a grey document or clock icon.
 const TASK_ICON = { urgent: "exclam", soon: "clock", good: "checkcircle", "": "clock" };
 function taskHtml(t) {
-  const btn = a => a.href ? `<a class="btn sm" href="#${a.href}">${esc(a.label)}</a>` : a.tel ? `<a class="btn sm ${a.primary ? "primary" : ""}" href="tel:${esc(a.tel.replace(/[^\d+]/g, ""))}">${icon("phone")}${esc(a.label)}</a>` : `<button class="btn sm" type="button" data-act="${a.act}" data-id="${a.id}">${esc(a.label)}</button>`;
+  const btn = a => a.href ? `<a class="btn sm" href="#${a.href}">${esc(a.label)}</a>` : a.tel ? `<a class="btn sm ${a.primary ? "primary" : ""}" href="tel:${esc(a.tel.replace(/[^\d+]/g, ""))}">${icon("phone")}${esc(a.label)}</a>` : `<button class="btn sm" type="button" data-act="${a.act}" data-id="${a.id}" ${a.busy ? `data-busy="${esc(a.busy)}"` : ""}>${esc(a.label)}</button>`;
   return `<div class="task ${t.cls}"><div class="t">${icon(t.icon || TASK_ICON[t.cls] || "clock")}<span>${esc(t.t)}</span></div><div class="s">${esc(t.s)}${t.chip ? ` <span class="chip ${t.chip.cls}">${esc(t.chip.txt)}</span>` : ""}</div>
     <div class="acts">${t.acts.map(btn).join("")}</div></div>`;
 }
@@ -973,9 +993,9 @@ function renderHome() {
     <div class="pagehead"><h1 class="large">Today</h1><p class="lede">${[K.longFmt ? K.longFmt(K.TODAY) : K.fmt(K.TODAY), ...summary.split(" · ")].map(x => `<span class="nowrap">${esc(x)}</span>`).join(" · ")}</p></div>
     ${S.jobs.length ? `<div class="quick">
       <button class="btn primary big" type="button" data-act="new-job">${icon("plus")}Add Job</button>
-      <button class="btn big" type="button" data-act="pay-pick">${icon("money")}Add Payment</button>
+      ${payable().length ? `<button class="btn big" type="button" data-act="pay-pick">${icon("money")}Add Payment</button>` : ""}
     </div>` : ""}
-    ${draft ? `<div class="list"><button class="row" type="button" data-act="new-job"><span class="lead">${icon("pencil")}<span><span class="t">Unsaved new job</span><span class="s" style="display:block">${esc([draft.f?.ajName, draft.f?.ajCar].filter(Boolean).join(" · ") || "Started " + new Date(draft.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }))}</span></span></span>${chev("Continue")}</button></div>` : ""}
+    ${draft ? `<div class="list"><button class="row" type="button" data-act="new-job"><span class="lead">${icon("pencil")}<span><span class="t">Unsaved new job</span><span class="s" style="display:block">${esc([draft.f?.ajName, draftCar(draft.f)].filter(Boolean).join(" · ") || "Started " + new Date(draft.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }))}</span></span></span>${chev("Continue")}</button></div>` : ""}
     <div class="today">
       <section class="group" aria-labelledby="todoH"><h2 class="ghead" id="todoH">Needs You ${T.length ? `<span class="count">${T.length}</span>` : ""}</h2>
         <div class="todo">${T.length ? T.slice(0, showAllTasks ? T.length : 10).map(taskHtml).join("") : !S.jobs.length ? `<div class="allclear"><div class="ok"><span class="okbig neutral">${icon("car")}</span><span>No jobs yet.</span></div><div class="hint">When a car comes in, add it as a job. Anything you need to do shows up here.</div><button class="btn primary big" type="button" data-act="new-job">${icon("plus")}Add Job</button></div>` : `<div class="allclear"><div class="ok"><span class="okbig">${icon("check")}</span><span>You're all caught up.</span></div><div class="hint">Nothing needs you right now.</div></div>`}</div>
@@ -983,10 +1003,10 @@ function renderHome() {
       <div style="display:grid;gap:24px;align-content:start;min-width:0">
         <section class="group" aria-labelledby="glanceH"><h2 class="ghead" id="glanceH">At a Glance</h2>
           <div class="list glance">
-            <a class="row" href="#jobs"><span class="lead">${icon("car")}<span class="t">In the shop</span></span>${chev(`<span class="v strong">${inShop}</span>`)}</a>
+            <a class="row" href="#jobs?show=in_progress"><span class="lead">${icon("car")}<span class="t">In the shop</span></span>${chev(`<span class="v strong">${inShop}</span>`)}</a>
             <a class="row" href="#money"><span class="lead">${icon("money")}<span class="t">Owed to you</span></span>${chev(`<span class="v strong num">${money(owedTotal)}</span>`)}</a>
-            <a class="row" href="#money"><span class="lead">${icon("doc")}<span class="t">Not invoiced yet</span></span>${chev(`<span class="v strong">${unb.length}</span>`)}</a>
-            <a class="row" href="#money"><span class="lead">${icon(old.length ? "exclam" : "clock")}<span class="t">Over 90 days unpaid</span></span>${chev(`<span class="v strong" ${old.length ? 'style="color:var(--red)"' : ""}>${old.length}</span>`)}</a>
+            <a class="row" href="#money?show=unbilled"><span class="lead">${icon("doc")}<span class="t">Not invoiced yet</span></span>${chev(`<span class="v strong">${unb.length}</span>`)}</a>
+            <a class="row" href="#money?age=b90"><span class="lead">${icon(old.length ? "exclam" : "clock")}<span class="t">Over 90 days unpaid</span></span>${chev(`<span class="v strong" ${old.length ? 'style="color:var(--red)"' : ""}>${old.length}</span>`)}</a>
           </div></section>
         ${!big && !tipOff && !sysTextLarge() ? `<div class="tip"><div><div class="t">Text hard to read?</div><div class="hint">Turn on Larger Text to make every word and button bigger. It's also in Settings.</div></div><button class="iconbtn" type="button" data-act="tip-off" aria-label="Dismiss tip">${icon("close")}</button><div class="acts"><button class="btn sm" type="button" data-act="big-text">Turn On Larger Text</button></div></div>` : ""}
       </div>
@@ -1001,7 +1021,7 @@ const JOB_GROUPS = [
   { key: "invoiced", title: "Invoiced", hint: "Waiting on payment.", f: j => j.status === "invoiced" }
 ];
 const CARD_ACTION = {
-  estimate: { label: "Start Work", act: "stage-start" },
+  estimate: { label: "Start Work", act: "stage-start" }, // an approved estimate says "Car's Here: Start Work" (see jobCard)
   in_progress: { label: "Mark Work Done…", act: "stage-done" },
   done: { label: "Create Invoice…", act: "stage-invoice" },
   invoiced: { label: "Add Payment…", act: "pay" }
@@ -1015,7 +1035,7 @@ function jobCard(j, byCar) {
     <div class="jmain" style="min-width:0"><a class="jname" href="#job/${j.id}">${esc(byCar ? vehicleText(j) : c?.name || "No customer")}</a><div class="jcar">${esc(byCar ? work || STAGE_LABEL[j.status] : vehicleText(j))}</div>${!byCar && work ? `<div class="jwork">${esc(work)}</div>` : ""}
       <div class="jmeta">${amt}${j._pending ? `<span class="chip ${j._error ? "over" : "soon"}">${j._error ? icon("exclam") + "Couldn't upload" : icon("clock") + "Waiting to upload"}</span>` : j.status === "estimate" && j.approved_at ? `<span class="chip done">${icon("check")}Approved</span>` : j.status === "invoiced" || j.status === "paid" ? stageChip(j) : ""}</div></div>
     ${chev()}
-    ${a && !j._pending ? `<button class="btn sm jgo" type="button" data-act="${a.act}" data-id="${j.id}">${a.label}</button>` : ""}
+    ${a && !j._pending ? `<button class="btn sm jgo" type="button" data-act="${a.act}" data-id="${j.id}">${j.status === "estimate" && j.approved_at ? "Car's Here: Start Work" : a.label}</button>` : ""}
   </div>`;
 }
 function jobRows(list, empty, byCar) {
@@ -1111,7 +1131,7 @@ function renderJob(id) {
           <dl class="kv"><dt>${isEst ? "Estimate" : "Price"}</dt><dd class="num">${+j.amount ? money(j.amount) : `<button class="linkbtn" type="button" data-act="edit-job" data-id="${j.id}">Add Price</button>`}</dd>
             <dt>Paid</dt><dd class="num">${money(j.amount_paid)}</dd>${billed ? `<dt>Still owed</dt><dd class="num"><b>${money(balance(j))}</b></dd>` : ""}
             ${j.last_reminded_on ? `<dt>Last reminder</dt><dd>${esc(K.fmt(K.D(j.last_reminded_on)))}</dd>` : ""}</dl>
-          <div>${pays.length ? pays.map(pm => `<div class="pay ${pm.voided ? "void" : ""}"><div><b class="num">${money(pm.amount)}</b>${METHODS[pm.method] && !String(pm.note || "").trim().toLowerCase().startsWith(METHODS[pm.method].toLowerCase()) ? " · " + esc(METHODS[pm.method]) : ""}<div class="small">${esc(K.fmt(K.D(pm.paid_on)))}${pm.note ? " · " + esc(pm.note) : ""}${pm.voided ? " · Voided" : ""}</div></div>
+          <div>${pays.length ? pays.map(pm => `<div class="pay ${pm.voided ? "void" : ""}"><div><b class="num">${money(pm.amount)}</b>${METHODS[pm.method] ? " · " + esc(METHODS[pm.method]) : ""}<div class="small">${esc([K.fmt(K.D(pm.paid_on)), payNote(pm), pm.voided ? "Voided" : ""].filter(Boolean).join(" · "))}</div></div>
             ${pm.voided ? "" : pm._pending ? `<span class="chip soon">${icon("clock")}Waiting to upload</span>` : `<button class="btn sm destructive" type="button" data-act="void-pay" data-id="${pm.id}">Void…</button>`}</div>`).join("") : `<div class="hint">No payments yet.</div>`}</div>
           ${j.status !== "paid" && nx?.act !== "pay" ? `<div><button class="btn" type="button" data-act="pay" data-id="${j.id}">${icon("plus")}Add Payment…</button></div>` : ""}
         </div></section>
@@ -1133,7 +1153,12 @@ function renderJob(id) {
 
 // ---- add a job: one simple sheet; what you type is kept as a draft until you save or discard it ----
 const WORK_CHIPS = ["Collision repair", "Paint", "Dent repair", "Bumper", "Rust repair", "Frame", "Upholstery", "Interior"];
-const AJ_FIELDS = ["ajName", "ajPhone", "ajCar", "ajWork", "ajAmt", "ajVin", "ajPlate", "ajEmail", "ajAddr", "ajIns", "ajClaim", "ajNotes"];
+// the car is Year, Make and Model, the same three fields as Edit Job (saved as vehicle.year/make/model, as before)
+const AJ_FIELDS = ["ajName", "ajPhone", "ajYear", "ajMake", "ajModel", "ajWork", "ajAmt", "ajVin", "ajPlate", "ajEmail", "ajAddr", "ajIns", "ajClaim", "ajNotes"];
+const AJ_MORE = ["ajVin", "ajPlate", "ajEmail", "ajAddr", "ajIns", "ajClaim", "ajNotes"];
+// a draft saved before the car had three fields kept it as one "Car" line: split it the old way
+const draftCarParts = f => f && f.ajCar && !(f.ajYear || f.ajMake || f.ajModel) ? parseCar(f.ajCar) : { year: f?.ajYear || "", make: f?.ajMake || "", model: f?.ajModel || "" };
+const draftCar = f => { const c = draftCarParts(f); return [c.year, c.make, c.model].filter(Boolean).join(" "); };
 let AJ = null;
 function parseCar(s) {
   s = String(s || "").trim().replace(/\s+/g, " ");
@@ -1153,6 +1178,7 @@ function newJob(preCustomerId) {
   if (AJ.customerId && !cust(AJ.customerId)) AJ.customerId = null;
   const pc = AJ.customerId ? cust(AJ.customerId) : null;
   const sv = k => esc(draft?.f?.[k] || "");
+  const dc = draftCarParts(draft?.f);
   openModal(`<form id="ajForm" novalidate><div style="display:grid;gap:18px">
     <h2>New Job</h2>
     ${draft ? `<div class="notice"><div class="ni">${icon("pencil")}<span>Your unsaved job from ${esc(new Date(draft.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }))} is filled in below.</span></div><div><button class="btn sm" type="button" id="ajFresh">Start Over</button></div></div>` : ""}
@@ -1165,7 +1191,10 @@ function newJob(preCustomerId) {
       <div class="sugg" id="ajSugg" hidden></div>
       <div id="ajPicked">${pc ? ajPickedHtml(pc) : ""}</div></div>
     <div class="field" id="ajPhoneField" ${pc ? "hidden" : ""}><label for="ajPhone">Phone <span class="opt">(optional)</span></label><input id="ajPhone" type="tel" inputmode="tel" autocomplete="tel" enterkeyhint="next" value="${sv("ajPhone")}" placeholder="(913) 555-0100"></div>
-    <div class="field"><label class="req" for="ajCar">Car</label><input id="ajCar" placeholder="Like 2014 Ford F-150" autocomplete="off" autocapitalize="words" enterkeyhint="next" value="${sv("ajCar")}"><div class="hint" id="ajCarHint"></div></div>
+    <div class="field carfields" id="ajCarF"><span class="flabel req" id="ajCarL">Car</span>
+      <div class="grid three"><div class="field"><label for="ajYear">Year <span class="opt">(optional)</span></label><input id="ajYear" inputmode="numeric" maxlength="4" autocomplete="off" enterkeyhint="next" value="${esc(dc.year)}" placeholder="2014"></div>
+        <div class="field"><label for="ajMake">Make</label><input id="ajMake" autocomplete="off" autocapitalize="words" enterkeyhint="next" value="${esc(dc.make)}" placeholder="Ford"></div>
+        <div class="field"><label for="ajModel">Model</label><input id="ajModel" autocomplete="off" autocapitalize="words" enterkeyhint="next" value="${esc(dc.model)}" placeholder="F-150"></div></div></div>
     <div class="field"><label for="ajWork">Work needed <span class="opt">(optional)</span></label><input id="ajWork" placeholder="Like rear bumper and paint" enterkeyhint="next" value="${sv("ajWork")}">
       <div class="chips" role="group" aria-label="Add common work">${WORK_CHIPS.map(w => `<button type="button" class="chipbtn" data-ajchip="${esc(w)}">${icon("plus")}${esc(w)}</button>`).join("")}</div></div>
     <div class="field"><label for="ajAmt">Price <span class="opt">(optional)</span></label>${moneyInput("ajAmt", draft?.f?.ajAmt ? parseMoney(draft.f.ajAmt) : "")}<div class="hint">Leave it blank if you don't know yet.</div></div>
@@ -1175,7 +1204,7 @@ function newJob(preCustomerId) {
         <label class="btn"><input type="file" accept="image/*" multiple id="ajPick" hidden>${icon("photo")}Choose Photos</label>`
       : `<label class="btn"><input type="file" accept="image/*" multiple id="ajPick" hidden>${icon("photo")}Add Photos…</label><input type="file" id="ajCam" hidden>`}</div>
       <div class="thumbs" id="ajThumbs"></div></div>
-    <details class="more" ${AJ_FIELDS.slice(5).some(k => draft?.f?.[k]) ? "open" : ""}><summary>More Details</summary><div class="grid" style="padding-top:12px">
+    <details class="more" ${AJ_MORE.some(k => draft?.f?.[k]) ? "open" : ""}><summary>More Details</summary><div class="grid" style="padding-top:12px">
       <div class="field wide"><label for="ajVin">VIN <span class="opt">(optional)</span></label><input id="ajVin" autocapitalize="characters" spellcheck="false" autocomplete="off" value="${sv("ajVin")}" placeholder="17 characters, on the dash or door"></div>
       <div class="field"><label for="ajPlate">Plate <span class="opt">(optional)</span></label><input id="ajPlate" autocapitalize="characters" autocomplete="off" value="${sv("ajPlate")}"></div>
       <div class="field"><label for="ajEmail">Customer email <span class="opt">(optional)</span></label><input id="ajEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" value="${sv("ajEmail")}" placeholder="name@example.com"></div>
@@ -1185,8 +1214,8 @@ function newJob(preCustomerId) {
       <div class="field wide"><label for="ajNotes">Notes <span class="opt">(optional)</span></label><textarea id="ajNotes" rows="2">${sv("ajNotes")}</textarea></div></div></details>
     <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit" data-busy="Saving…">Save</button></div>
   </div></form>`, { onDiscard: draftClear });
-  if (draft) { modalDirty = true; if ($("ajCar").value) $("ajCar").dispatchEvent(new Event("input")); }
-  gateSave([{ id: "ajHere", ok: () => !!AJ.start, msg: "Pick Estimate or In Shop." }, { id: "ajName", ok: () => !!val("ajName"), msg: "Enter the customer's name." }, { id: "ajCar", ok: () => !!val("ajCar") || !!val("ajVin"), msg: "Enter the car, like 2014 Ford F-150." }]);
+  if (draft) modalDirty = true;
+  gateSave([{ id: "ajHere", ok: () => !!AJ.start, msg: "Pick Estimate or In Shop." }, { id: "ajName", ok: () => !!val("ajName"), msg: "Enter the customer's name." }, { id: "ajMake", focus: "ajMake", ok: () => !!(val("ajMake") || val("ajModel") || val("ajVin")), msg: "Enter the car's make and model, like Ford F-150.", clear: () => fieldErr("ajMake", "") }]);
   const name = $("ajName"), sugg = $("ajSugg");
   name.addEventListener("input", () => {
     if (AJ.customerId) return;
@@ -1195,7 +1224,6 @@ function newJob(preCustomerId) {
     sugg.innerHTML = hits.map(c => `<button type="button" data-ajpick="${c.id}">${esc(c.name)} <span>${esc(c.phone || "")}</span></button>`).join("");
     sugg.hidden = !hits.length;
   });
-  $("ajCar").addEventListener("input", () => { const p = parseCar(val("ajCar")); $("ajCarHint").textContent = val("ajCar") ? [p.year && "Year " + p.year, p.make && "Make " + p.make, p.model && "Model " + p.model].filter(Boolean).join(" · ") : ""; });
   $("ajVin").addEventListener("input", () => { const r = vinCheck(val("ajVin")); fieldErr("ajVin", r.ok ? "" : r.msg); fieldWarn("ajVin", r.ok ? r.warn || "" : ""); });
   $("ajForm").addEventListener("input", saveDraft);
   if ($("ajFresh")) $("ajFresh").addEventListener("click", async () => { draftClear(); modalDirty = false; await closeModal(true); newJob(); });
@@ -1220,17 +1248,17 @@ function ajPick(id) {
   const c = cust(id); if (!c) return; AJ.customerId = id;
   $("ajName").value = c.name; $("ajName").readOnly = true; $("ajName").hidden = true; $("ajSugg").hidden = true; $("ajPhoneField").hidden = true;
   $("ajPicked").innerHTML = ajPickedHtml(c);
-  fieldErr("ajName", ""); saveDraft(); if (modalGate) modalGate(); if (!coarse) $("ajCar").focus(); else { const ch = $("ajPicked").querySelector("button"); if (ch) ch.focus({ preventScroll: true }); }
+  fieldErr("ajName", ""); saveDraft(); if (modalGate) modalGate(); if (!coarse) $("ajYear").focus(); else { const ch = $("ajPicked").querySelector("button"); if (ch) ch.focus({ preventScroll: true }); }
 }
 function ajUnpick() { AJ.customerId = null; $("ajName").readOnly = false; $("ajName").hidden = false; $("ajName").value = ""; $("ajPicked").innerHTML = ""; $("ajPhoneField").hidden = false; saveDraft(); if (modalGate) modalGate(); $("ajName").focus(); }
 async function saveNewJob(btn) {
   let ok = true;
-  const nm = val("ajName"), phone = val("ajPhone"), car = parseCar(val("ajCar")), vin = vinCheck(val("ajVin")), amt = parseMoney(val("ajAmt")), email = val("ajEmail").toLowerCase();
+  const nm = val("ajName"), phone = val("ajPhone"), car = { year: val("ajYear"), make: val("ajMake"), model: val("ajModel") }, vin = vinCheck(val("ajVin")), amt = parseMoney(val("ajAmt")), email = val("ajEmail").toLowerCase();
   if (!AJ.start) { fieldErr("ajHere", "Pick Estimate or In Shop."); ok = false; } else fieldErr("ajHere", "");
   if (!nm) { fieldErr("ajName", "Enter the customer's name."); ok = false; } else fieldErr("ajName", "");
   if (!AJ.customerId && !phoneOk(phone)) { fieldErr("ajPhone", "Enter a 10-digit phone number, or leave it blank."); ok = false; } else fieldErr("ajPhone", "");
-  if (!val("ajCar") && !vin.value) { fieldErr("ajCar", "Enter the car, like 2014 Ford F-150."); ok = false; } else fieldErr("ajCar", "");
-  if (car.year && (+car.year < 1900 || +car.year > new Date().getFullYear() + 1)) { fieldErr("ajCar", "Check the year. Use 4 digits, like 2014."); ok = false; }
+  if (!car.make && !car.model && !vin.value) { fieldErr("ajMake", "Enter the car's make and model, like Ford F-150."); ok = false; } else fieldErr("ajMake", "");
+  if (car.year && (!/^\d{4}$/.test(car.year) || +car.year < 1900 || +car.year > new Date().getFullYear() + 1)) { fieldErr("ajYear", "Use a 4-digit year, like 2014."); ok = false; } else fieldErr("ajYear", "");
   if (Number.isNaN(amt)) { fieldErr("ajAmt", "Enter a dollar amount like 1250 or 1250.50, or leave it blank."); ok = false; } else fieldErr("ajAmt", "");
   if (!vin.ok) { $("modal").querySelector("details.more").open = true; fieldErr("ajVin", vin.msg); ok = false; }
   if (!emailOk(email)) { $("modal").querySelector("details.more").open = true; fieldErr("ajEmail", "Enter a full email address, like name@example.com."); ok = false; }
@@ -1315,9 +1343,10 @@ function editJob(j, focusId) {
         <div id="ejCustPick" hidden><div class="clearable"><input id="ejCustQ" type="search" placeholder="Name or phone" autocomplete="off" aria-label="Find a customer" data-nodirty><button class="clearx" type="button" id="ejCustClr" aria-label="Clear search text" hidden>${icon("xcircle")}</button></div>
           <div class="pickl" id="ejCustList" role="listbox" aria-labelledby="ejCustL" style="margin-top:8px"></div><div class="empty" id="ejCustNone" hidden>No customers match. Try part of the name or the last 4 digits of the phone number.</div>
           <div><button class="linkbtn" type="button" id="ejCustKeep">Keep ${esc(cust(j.customer_id)?.name || "No customer")}</button></div></div></div>
-      ${j.kind !== "property" ? `<div class="field"><label for="ejYear">Year ${O}</label><input id="ejYear" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(v.year || "")}"></div>
-        <div class="field"><label for="ejMake">Make ${O}</label><input id="ejMake" autocapitalize="words" value="${esc(v.make || "")}"></div>
-        <div class="field"><label for="ejModel">Model ${O}</label><input id="ejModel" autocapitalize="words" value="${esc(v.model || "")}"></div>
+      ${j.kind !== "property" ? `<div class="field wide carfields"><span class="flabel">${j.kind === "equipment" ? "Equipment" : "Car"}</span>
+        <div class="grid three"><div class="field"><label for="ejYear">Year ${O}</label><input id="ejYear" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(v.year || "")}" placeholder="2014"></div>
+        <div class="field"><label for="ejMake">Make</label><input id="ejMake" autocapitalize="words" autocomplete="off" value="${esc(v.make || "")}" placeholder="Ford"></div>
+        <div class="field"><label for="ejModel">Model</label><input id="ejModel" autocapitalize="words" autocomplete="off" value="${esc(v.model || "")}" placeholder="F-150"></div></div></div>
         <div class="field"><label for="ejPlate">Plate ${O}</label><input id="ejPlate" autocapitalize="characters" value="${esc(v.plate || "")}"></div>
         <div class="field wide"><label for="ejVin">${j.kind === "equipment" ? "Serial number" : "VIN"} ${O}</label><input id="ejVin" value="${esc(v.vin || "")}" autocapitalize="characters" spellcheck="false" autocomplete="off"></div>`
       : `<div class="field wide"><label class="req" for="ejAddr">Property address</label><input id="ejAddr" autocomplete="street-address" value="${esc(p.address || "")}"></div>
@@ -1493,15 +1522,16 @@ async function deleteJob(j) {
 }
 
 // ================= PAYMENTS =================
+// jobs a payment can go on: anything not paid yet (a job with no price gets its price asked first)
+const payable = () => S.jobs.filter(j => j.status !== "paid" && (!(+j.amount > 0) || balance(j) > 0));
 function payPick() {
   // invoiced jobs (money actually owed) first, oldest first; then finished work, cars in the shop, and estimates last
   const ORDER = { invoiced: 0, done: 1, in_progress: 2, estimate: 3 };
-  const list = S.jobs.filter(j => j.status !== "paid" && (!(+j.amount > 0) || balance(j) > 0))
-    .sort((a, b) => (ORDER[a.status] ?? 9) - (ORDER[b.status] ?? 9) || (ageDays(b) ?? -1) - (ageDays(a) ?? -1));
+  const list = payable().sort((a, b) => (ORDER[a.status] ?? 9) - (ORDER[b.status] ?? 9) || (ageDays(b) ?? -1) - (ageDays(a) ?? -1));
   // only an invoice is "owed"; anything else says where the job stands
   const state = j => j.status === "invoiced" ? "owed" : j.status === "done" ? "work done · not invoiced" : j.status === "in_progress" ? "in shop" : j.approved_at ? "estimate · approved" : "estimate · not approved";
   const pickLabel = j => !(+j.amount > 0) ? `No price yet · ${state(j).replace(/^owed$/, "invoiced")}` : `${money(balance(j))} ${state(j)}`;
-  if (!list.length) { toast("Every job is paid. Add a job first, then add its payment."); return; }
+  if (!list.length) { toast(S.jobs.length ? "Every job is paid in full, so there's nothing to add a payment to." : "No invoices yet. Add a job first."); return; }
   openModal(`<h2>Add Payment</h2><div class="field"><label for="ppSearch">Which job is the payment for?</label><div class="clearable"><input id="ppSearch" type="search" placeholder="Name, car or phone" autocomplete="off" data-nodirty><button class="clearx" type="button" id="ppClear" aria-label="Clear search text" hidden>${icon("xcircle")}</button></div></div>
     <div class="pickl" id="ppList">${list.map(j => `<button type="button" data-paypick="${j.id}" data-hay="${esc(jobName(j).toLowerCase() + " " + (cust(j.customer_id)?.phone || "").replace(/\D/g, ""))}"><span style="color:var(--label)">${esc(jobName(j))}</span><span class="num">${esc(pickLabel(j))}</span>${chev()}</button>`).join("")}</div>
     <div class="empty" id="ppNone" hidden>No jobs match. Try part of the name or the last 4 digits of the phone number.</div>`, { cancelOnly: true });
@@ -1528,10 +1558,10 @@ function payModal(j) {
   openModal(`<form id="pfForm" novalidate><div style="display:grid;gap:18px"><h2>Add Payment</h2>
     <div class="mtitle-sub">${esc(jobName(j))} · ${deposit ? `<b class="num">${money(bal)}</b> owed on the price of <span class="num">${money(j.amount)}</span>. Not invoiced yet, so a payment now counts as a deposit.` : `<b class="num">${money(bal)}</b> still owed (total <span class="num">${money(j.amount)}</span>)`}</div>
     <div class="field"><label class="req" for="pfAmt">Amount paid</label>
-      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start"><div style="flex:1 1 10rem;display:grid;gap:6px;min-width:0">${moneyInput("pfAmt")}<div class="fmsg" id="pfAmt-err" role="alert"></div></div><button class="btn" type="button" id="pfAll">Paid in Full · <span class="num">${money(bal)}</span></button></div></div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start"><div style="flex:1 1 10rem;display:grid;gap:6px;min-width:0">${moneyInput("pfAmt")}<div class="fmsg" id="pfAmt-err" role="alert"></div></div><button class="btn tinted" type="button" id="pfAll">${icon("check")}Paid in Full · <span class="num">${money(bal)}</span></button></div></div>
     <div class="field"><span class="flabel req" id="pfHowL">Paid with</span><div class="chips" role="radiogroup" aria-labelledby="pfHowL" id="pfHow">${Object.entries(METHODS).map(([k, t]) => `<button type="button" class="chipbtn" role="radio" data-method="${k}" aria-checked="false"><span class="ck">${icon("check")}</span>${t}</button>`).join("")}</div><div class="fmsg" id="pfHowMsg" role="alert"></div></div>
     <div class="grid"><div class="field"><label class="req" for="pfDate">Paid on</label><input id="pfDate" type="date" max="${todayISO()}" value="${todayISO()}"></div>
-      <div class="field"><label for="pfNote">Note <span class="opt">(optional)</span></label><input id="pfNote" placeholder="Check number, claim number"></div></div>
+      <div class="field"><label for="pfNote">Note <span class="opt">(optional)</span></label><input id="pfNote" placeholder="Check # or claim #"></div></div>
     <div class="notice good" id="pfFull" hidden><div class="ni">${icon("checkcircle")}<span>${deposit ? "This covers the full price. The job stays where it is and moves to Paid once the work is done." : "This pays the job in full. It moves to Paid."}</span></div></div>
     <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
   gateSave([{ id: "pfAmt", ok: () => !!val("pfAmt"), msg: "Enter the amount paid, like 250 or 250.50, or tap Paid in Full." },
@@ -1675,7 +1705,7 @@ function invoiceModal(j) {
     ${draft ? `<div class="notice"><div class="ni">${icon("doc")}<span>This is a preview. Nothing has been sent. It becomes the invoice when you tap Create Invoice.</span></div></div>` : ""}
     ${!+j.amount ? `<div class="notice"><div class="ni">${icon("warn")}<span>This job has no price yet.</span></div><div><button class="btn sm" type="button" data-act="edit-job" data-id="${j.id}">Add Price…</button></div></div>` : ""}
     <div class="invwrap">${invoiceHtml(j)}</div>
-    ${c.email || draft ? "" : `<div class="hint">To email it, add ${esc(c.name ? c.name.split(" ")[0] + "'s" : "the customer's")} email on their customer screen.</div>`}
+    ${c.email || draft ? "" : `<div class="hint">To email it, add ${esc(c.name ? c.name.split(" ")[0] + "'s" : "the customer's")} email on ${c.id ? `<a href="#customer/${esc(c.id)}" data-act="close">their customer screen</a>` : "their customer screen"}.</div>`}
     <div class="modalfoot">
       ${c.email && !draft ? `<button class="btn" type="button" data-act="email-invoice" data-id="${j.id}" data-busy="${emailOff() ? "Opening Mail…" : "Sending…"}">${icon("mail")}${emailOff() ? `Email ${kind} in Mail` : `Email ${kind}`}</button>` : ""}
       <button class="btn primary" type="button" data-act="print-invoice" data-id="${j.id}">${icon("print")}Print ${kind}</button></div>`);
@@ -1717,21 +1747,25 @@ async function customerLink(j, opts = {}) {
   const msg = `Hi ${(c.name || "").split(" ")[0] || "there"}, this is ${S.account.name}. Here's ${isEst ? "the estimate" : "your invoice"} for your ${vehicleText(j)}: ${url}`;
   const word = isEst ? "Estimate" : "Invoice";
   const canText = c.phone && coarse;
-  // the ways to send, best first (the first one is the filled button), then a preview, then (only for a link that was
-  // already out there) a small Turn Off Link at the very bottom, under every send button
-  const sends = [canText && `<button class="btn" type="button" data-act="link-send" data-how="sms" data-id="${j.id}">${icon("message")}Text ${esc(c.phone)}</button>`,
-    c.email && `<button class="btn" type="button" data-act="link-send" data-how="email" data-id="${j.id}" data-busy="Sending…">${icon("mail")}${emailOff() ? "Open in Mail" : "Email"}</button>`,
-    `<button class="btn" type="button" data-act="link-send" data-how="copy" data-id="${j.id}">Copy Message</button>`].filter(Boolean);
-  sends[0] = sends[0].replace('class="btn"', 'class="btn primary"');
+  // one layout for every send sheet (Send Estimate, Send Invoice, Payment Reminder): the message, then the ways to send
+  // under it, best first (Text, filled), then Email, then Copy Message. Here Preview Customer Page comes just above
+  // them, since you look before you send; a small Turn Off Link (only for a link that was already out) is last.
   openModal(`<div style="display:grid;gap:16px"><h2>Send ${word}</h2>
     <div class="hint">${isEst ? "They can see the estimate and photos, and tap Approve." : "They can see the work and what they still owe."} Only people with this link can open it.</div>
     <div class="field"><label for="lnkText">Message</label><textarea class="copybox" id="lnkText">${esc(msg)}</textarea></div>
     ${linkStatusHtml(j)}
-    <div class="sendbtns">${sends.join("")}</div>
-    <div><a class="linkbtn" href="${esc(url)}&amp;preview=1" target="_blank" rel="noopener" data-act="link-preview" data-id="${j.id}">${icon("eye")}Preview Customer Page</a><div class="hint">Opens the page your customer sees, in a new tab. Previewing doesn't count as them opening it.</div></div>
+    <div class="sendbtns">
+      <div class="preview"><a class="linkbtn" href="${esc(url)}&amp;preview=1" target="_blank" rel="noopener" data-act="link-preview" data-id="${j.id}">${icon("eye")}Preview Customer Page</a><div class="hint">Opens the page your customer sees, in a new tab. Previewing doesn't count as them opening it.</div></div>
+      ${sendButtons({ phone: canText && c.phone, email: c.email, attr: `data-act="link-send" data-id="${j.id}"`, how: "data-how" })}</div>
     ${hadLink ? `<div class="linkoff"><button class="linkbtn destructive" type="button" data-act="link-off" data-id="${j.id}">Turn Off Link…</button><span class="hint">The link stops working. You can send a new one anytime.</span></div>` : ""}</div>`, { onClose: opts.onClose });
   growAll(); requestAnimationFrame(growAll);
   return true;
+}
+// the send buttons shared by every send sheet: Text (with the number) first, then Email, then Copy Message.
+// The first one shown is the filled button.
+function sendButtons({ phone, email, attr, how }) {
+  const b = [phone && [`sms`, `${icon("message")}Text ${esc(phone)}`, ""], email && [`email`, `${icon("mail")}${emailOff() ? "Open in Mail" : "Email"}`, ` data-busy="Sending…"`], [`copy`, `Copy Message`, ""]].filter(Boolean);
+  return b.map(([k, label, extra], i) => `<button class="btn ${i === 0 ? "primary" : ""}" type="button" ${attr} ${how}="${k}"${extra}>${label}</button>`).join("");
 }
 // what the customer page shows, built from what's on this device, so a preview doesn't call the server
 // (which would mark the link as opened by the customer)
@@ -1780,7 +1814,7 @@ const HELP = [
 const helpWho = () => ({ name: S.account?.help_name || "Dale Jr.", phone: S.account?.help_phone || "" });
 function renderHelp() {
   const h = helpWho(); const tel = h.phone.replace(/[^\d+]/g, "");
-  $("main").innerHTML = `<div class="pagehead"><h1 class="large">Help</h1><p class="lede">How to use the shop portal.</p></div>
+  $("main").innerHTML = `<div class="pagehead"><h1 class="large">Help</h1><p class="lede">How to use Shop Portal.</p></div>
     <div class="nextcard"><p class="eyebrow">Need a hand?</p><div class="title3">Call or text ${esc(h.name)}</div>
       ${tel ? `<div class="row2"><a class="btn primary big" href="tel:${esc(tel)}">${icon("phone")}Call ${esc(h.name.split(" ")[0])}</a><a class="btn big" href="sms:${esc(tel)}">${icon("message")}Text ${esc(h.name.split(" ")[0])}</a></div><div class="hint selectable">${esc(h.phone)}</div>` : `<div class="hint">${esc(h.name)} set this up and can help with anything.</div>${S.isOwner ? `<div><button class="btn" type="button" data-act="edit-help">Add Phone Number…</button></div>` : ""}`}</div>
     <section class="group"><h2 class="ghead">How Do I…</h2><div class="todo">${HELP.map(([t, d]) => `<div class="task"><div class="t"><span>${esc(t)}</span></div><div class="s">${esc(d)}</div></div>`).join("")}</div></section>
@@ -1801,11 +1835,8 @@ function remindModal(j) {
   openModal(`<h2>Payment Reminder</h2>
     <div class="mtitle-sub">${esc(c.name || "No customer")}${c.phone ? " · " + esc(c.phone) : ""}${c.email ? " · " + esc(c.email) : ""}</div>
     <div class="field"><label for="remText">Message <span class="opt">(you can change it)</span></label><textarea class="copybox" id="remText">${esc(text)}</textarea></div>
-    ${!c.phone && !c.email ? `<div class="notice"><div class="ni">${icon("warn")}<span>This customer has no phone or email saved. Add one on their customer screen to text or email from here, or copy the message.</span></div></div>` : ""}
-    <div class="modalfoot">
-      <button class="btn ${canText || c.email ? "" : "primary"}" type="button" data-remsend="copy" data-id="${j.id}">Copy Message</button>
-      ${c.email ? `<button class="btn ${canText ? "" : "primary"}" type="button" data-remsend="email" data-id="${j.id}" data-busy="Sending…">${icon("mail")}${emailOff() ? "Open in Mail" : "Email"}</button>` : ""}
-      ${canText ? `<button class="btn primary" type="button" data-remsend="sms" data-id="${j.id}">${icon("message")}Text ${esc(c.phone)}</button>` : ""}</div>`);
+    ${!c.phone && !c.email ? `<div class="notice"><div class="ni">${icon("warn")}<span>This customer has no phone or email saved. Add one on ${c.id ? `<a href="#customer/${esc(c.id)}" data-act="close">their customer screen</a>` : "their customer screen"} to text or email from here, or copy the message.</span></div></div>` : ""}
+    <div class="sendbtns">${sendButtons({ phone: canText && c.phone, email: c.email, attr: `data-id="${j.id}"`, how: "data-remsend" })}</div>`);
   growAll(); requestAnimationFrame(growAll);
 }
 let askedReminder = null;
@@ -1839,27 +1870,37 @@ async function remSend(how, j, btn) {
 // ================= MONEY OWED =================
 // age groups match the Money tab badge: 30 days or more is overdue
 const BUCKETS = [
-  { key: "b0", label: "Under 30 days", short: "Under 30 days", test: d => d < 30, color: "var(--green)" },
-  { key: "b30", label: "30 to 60 days", short: "30–60 days", test: d => d >= 30 && d <= 60, color: "var(--warn)" },
-  { key: "b60", label: "60 to 90 days", short: "60–90 days", test: d => d > 60 && d <= 90, color: "#E0672A" },
-  { key: "b90", label: "Over 90 days", short: "Over 90 days", test: d => d > 90, color: "var(--red)" }];
+  { key: "b0", label: "Under 30 days", short: "Under 30 days", test: d => d < 30, color: "var(--age-0)" },
+  { key: "b30", label: "30 to 60 days", short: "30–60 days", test: d => d >= 30 && d <= 60, color: "var(--age-30)" },
+  { key: "b60", label: "60 to 90 days", short: "60–90 days", test: d => d > 60 && d <= 90, color: "var(--age-60)" },
+  { key: "b90", label: "Over 90 days", short: "Over 90 days", test: d => d > 90, color: "var(--age-90)" }];
 
 let arBucket = "all";
+// the age filter lives in the address (#money?age=b90), so Back, reopening the app and the Money tab all keep it
+function setMoneyFilter(key) {
+  const h = key === "all" ? "#money" : "#money?age=" + key;
+  history.replaceState(null, "", h); lastHash = h; if (navStack.length) navStack[navStack.length - 1] = h; tabState.money = h;
+  try { localStorage.setItem("dab.tabs.v1", JSON.stringify(tabState)); localStorage.setItem(ROUTE_KEY, JSON.stringify({ hash: h, y: Math.round(window.scrollY) })); } catch (e) { /* storage blocked */ }
+  renderMoney();
+}
 function renderMoney() {
+  { const want = parseHash().q.get("age"); arBucket = BUCKETS.some(b => b.key === want) ? want : "all"; }
   const open = S.jobs.filter(owes).map(j => ({ j, age: ageDays(j) ?? 0, bal: balance(j) })).sort((a, b) => b.age - a.age);
   const total = open.reduce((a, x) => a + x.bal, 0);
   const sums = BUCKETS.map(b => { const xs = open.filter(x => b.test(x.age)); return { ...b, n: xs.length, amt: xs.reduce((a, x) => a + x.bal, 0) }; });
   const shown = arBucket === "all" ? open : open.filter(x => BUCKETS.find(b => b.key === arBucket).test(x.age));
   const unb = S.jobs.filter(unbilled); const unbTotal = unb.reduce((a, j) => a + (+j.amount || 0), 0);
   const openLiens = S.liens.filter(l => l.status === "open").length;
+  const everInvoiced = S.jobs.some(j => ["invoiced", "paid"].includes(j.status));
   const late = open.filter(x => x.age >= 30); const lateAmt = late.reduce((a, x) => a + x.bal, 0);
   const chip = (key, label, amt, n, color) => { const on = arBucket === key; const none = key !== "all" && !n;
     return `<button class="chipbtn agechip bucket ${key}" type="button" role="radio" aria-checked="${on}" data-bucket="${key}" ${none ? 'aria-disabled="true"' : ""} aria-label="${esc(`${label}: ${money(amt)}, ${plural(n, "invoice")}`)}"><span class="ck">${icon("check")}</span>${color ? `<span class="sw" style="background:${color}" aria-hidden="true"></span>` : ""}<span class="bl">${esc(label)} · <b class="num">${money(amt)}</b></span></button>`; };
   $("main").innerHTML = `
     <div class="pagehead"><h1 class="large">Money Owed</h1>
-      <div class="bignum">${money(total)}</div><p class="lede">${open.length ? `Owed on ${plural(open.length, "invoice")}. Oldest first.` : "Every invoice is paid."}</p>
-      ${late.length ? `<p class="overline">${icon("exclam")}<span><b>${late.length === open.length && late.length > 1 ? `All ${late.length} are` : `${late.length} ${late.length === 1 ? "is" : "are"}`} overdue</b>: 30 or more days old, ${money(lateAmt)}. That's the red number on the Money tab.</span></p>` : ""}</div>
-    <div class="quick"><button class="btn primary big" type="button" data-act="pay-pick">${icon("plus")}Add Payment</button></div>
+      <div class="bignum">${money(total)}</div><p class="lede">${open.length ? `Owed on ${plural(open.length, "invoice")}. Oldest first.` : everInvoiced ? "Every invoice is paid." : "No invoices yet."}</p>
+      ${late.length ? `<p class="overline">${icon("exclam")}<span><b>${late.length === open.length && late.length > 1 ? `All ${late.length} are` : `${late.length} ${late.length === 1 ? "is" : "are"}`} overdue</b>: 30 or more days old, ${money(lateAmt)}. That's the number on the Money tab.</span></p>` : ""}</div>
+    ${!S.jobs.length ? `<div class="quick"><button class="btn primary big" type="button" data-act="new-job">${icon("plus")}Add Job</button></div>`
+      : payable().length ? `<div class="quick"><button class="btn primary big" type="button" data-act="pay-pick">${icon("money")}Add Payment</button></div>` : ""}
     ${total ? `<div class="agebar" role="img" aria-label="Money owed by age: ${esc(sums.filter(b => b.amt).map(b => `${b.label} ${money(b.amt)}`).join(", "))}">${sums.map(b => b.amt ? `<span style="width:${(b.amt / total * 100).toFixed(2)}%;background:${b.color}"></span>` : "").join("")}</div>` : ""}
     ${total ? `<div class="agefilter"><span class="flabel" id="ageL">Show invoices by age</span><div class="chips" role="radiogroup" aria-labelledby="ageL">${chip("all", "All", total, open.length, "")}${sums.map(b => chip(b.key, b.short, b.amt, b.n, b.color)).join("")}</div></div>` : ""}
     <section class="group" aria-labelledby="owedH"><h2 class="ghead" id="owedH">${arBucket === "all" ? "Who Owes" : `${esc(BUCKETS.find(b => b.key === arBucket).label)} <span class="count">${shown.length}</span>`}${arBucket !== "all" ? ` <button class="linkbtn" type="button" data-bucket="all">Show All ${open.length}</button>` : ""}</h2>
@@ -1871,7 +1912,7 @@ function renderMoney() {
         <div class="acts">
           <button class="btn sm" type="button" data-act="remind" data-id="${j.id}">Send Reminder…</button>
           <button class="btn sm" type="button" data-act="pay" data-id="${j.id}">Add Payment…</button>
-        </div></div>`; }).join("") : `<div class="empty">${open.length ? "No invoices in this group." : "Nobody owes the shop money. When you create an invoice, it shows here until it's paid."}</div>`}</div></section>
+        </div></div>`; }).join("") : `<div class="empty">${open.length ? "No invoices in this group." : everInvoiced ? "Nobody owes the shop money. When you create an invoice, it shows here until it's paid." : !S.jobs.length ? "When a job's work is done, you create its invoice, and it shows here until it's paid. Start by adding a job." : "When a job's work is done, create its invoice. It shows here until it's paid."}</div>`}</div></section>
     <div class="list"><a class="row" href="#liens"><span class="lead">${icon("doc", "icon tint")}<span class="t">Lien Cases</span></span>${chev(openLiens ? `${openLiens} open` : "")}</a></div>
     ${unb.length ? `<section class="group" aria-labelledby="unbH"><h2 class="ghead" id="unbH">Not Invoiced Yet <span class="count">${unb.length}${unbTotal ? ` · ${money(unbTotal)}` : ""}</span></h2><p class="gfoot">Work is done but there's no invoice yet, so it isn't counted above.</p>
       <div class="list">${unb.map(j => `<div class="row" data-href="job/${j.id}"><div style="min-width:0"><a class="t jname" href="#job/${j.id}">${esc(cust(j.customer_id)?.name || "No customer")}</a><div class="s">${esc(vehicleText(j))}${+j.amount ? " · " + money(j.amount) : " · no price yet"}${j.completed_on ? " · done " + esc(K.fmt(K.D(j.completed_on))) : ""}</div></div>${chev()}
@@ -2196,20 +2237,26 @@ function stepDone(key) {
   }
   if (ui.ask === "notice") {
     if (c.track === "tow" && !c.dates.verification) { toast("Enter the date the DMV verification came back first, under Case Details."); return; }
+    // the sale date was already picked on the case screen (Next Step): it isn't asked again here, only shown, with Change
+    const haveSale = !!c.dates.saleDate && !!K.D(c.dates.saleDate);
     openModal(`<form id="snForm" novalidate><div style="display:grid;gap:18px"><h2>Notice of Sale</h2>
-      <div class="hint">The notice has to tell the owner the sale date, so pick both here.</div>
+      <div class="hint">${haveSale ? "The notice tells the owner the sale date you picked on the case screen." : "The notice has to tell the owner the sale date, so pick both here."}</div>
       <div class="grid"><div class="field"><label class="req" for="snMailed">Mailed on (certified)</label><input id="snMailed" type="date" max="${todayISO()}" value="${todayISO()}"></div>
-        <div class="field"><label class="req" for="snSale">Sale date</label><input id="snSale" type="date" value="${esc(c.dates.saleDate || "")}"></div>
-        <div class="field"><label for="snTime">Sale time</label><input id="snTime" type="time" step="900" value="${esc(to24(c.saleTime || "10:00 AM"))}"></div></div>
+        <div class="field" ${haveSale ? "hidden" : ""}><label class="req" for="snSale">Sale date</label><input id="snSale" type="date" value="${esc(c.dates.saleDate || "")}"></div>
+        <div class="field" ${haveSale ? "hidden" : ""}><label for="snTime">Sale time</label><input id="snTime" type="time" step="900" value="${esc(to24(c.saleTime || "10:00 AM"))}"></div></div>
+      ${haveSale ? `<div class="field" id="snSaleSum"><span class="flabel">Sale</span><div class="picked"><span class="pk-main"><span class="pk-name">${esc(K.fmt(K.D(c.dates.saleDate)))} at ${esc(c.saleTime || "10:00 AM")}</span><span class="pk-sub">Picked on the case screen</span></span><button class="linkbtn" type="button" id="snSaleChange" aria-label="Change sale date and time">Change</button></div></div>` : ""}
       <div class="hint" id="snHint"></div>
       <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
     const hint = () => { const e = earliestSale(c, val("snMailed")); $("snHint").textContent = e ? `Earliest legal sale date: ${K.fmt(e)}.` : ""; if (e) $("snSale").min = K.iso(e); };
     $("snMailed").addEventListener("input", hint); hint();
+    const showSale = () => { const sum = $("snSaleSum"); if (!sum) return; sum.remove(); $("snSale").closest(".field").hidden = false; $("snTime").closest(".field").hidden = false; };
+    if ($("snSaleChange")) $("snSaleChange").addEventListener("click", () => { showSale(); $("snSale").focus(); });
     gateSave([pickDate("snMailed"), { id: "snSale", ok: () => !!val("snSale"), msg: "Pick the sale date." }]);
     $("snForm").addEventListener("submit", e => {
       e.preventDefault();
       if (!dateRule("snMailed", { required: true })) return;
       const earliest = earliestSale(c, val("snMailed"));
+      if ($("snSaleSum") && !dateRule("snSale", { required: true, notFuture: false, min: earliest ? K.iso(earliest) : null })) showSale();
       if (!dateRule("snSale", { required: true, notFuture: false, min: earliest ? K.iso(earliest) : null, minLabel: earliest ? K.fmt(earliest) + " (the earliest the law allows)" : "" })) return;
       if (c.track === "tow" && c.dates.verification && K.daysFrom(K.addDays(K.D(c.dates.verification), 15)) < 0 && val("snMailed") > K.iso(K.addDays(K.D(c.dates.verification), 15))) toast("That's more than 15 days after the DMV reply. Check with an attorney.");
       finish({ "dates.noticeMailed": val("snMailed"), "dates.saleDate": val("snSale"), saleTime: to12(val("snTime")) }, e.submitter);
@@ -2291,9 +2338,9 @@ function renderSettings() {
           <div class="list"><label class="row" for="bigSw"><span class="lead">${icon("text", "icon tint")}<span class="t">Larger Text</span></span><input type="checkbox" role="switch" class="switch" id="bigSw" data-act="text-size" ${big ? "checked" : ""}></label></div>
           <p class="gfoot">When on, every word and button is bigger on this device. The iPhone's own text size setting works too.</p></section>
         <section class="group" aria-labelledby="stHelpH"><h2 class="ghead" id="stHelpH">Help</h2>
-          <div class="list"><a class="row" href="#help"><span class="lead">${icon("help", "icon tint")}<span class="t">How to Use the Portal</span></span>${chev()}</a>
+          <div class="list"><a class="row" href="#help"><span class="lead">${icon("help", "icon tint")}<span class="t">How to Use Shop Portal</span></span>${chev()}</a>
             ${S.isOwner ? r("phone", "Who to Call for Help", esc([a.help_name || "Dale Jr.", a.help_phone].filter(Boolean).join(" · ")), "edit-help") : ""}</div></section>
-        <section class="group" aria-labelledby="stAppH"><h2 class="ghead" id="stAppH">App</h2>
+        <section class="group" aria-labelledby="stAppH"><h2 class="ghead" id="stAppH">Shop Portal</h2>
           <div class="list">
             ${coarse ? `<a class="row" href="install.html"><span class="lead">${icon("download", "icon tint")}<span class="t">Add to Home Screen</span></span>${chev()}</a>` : `<a class="row" href="qr.html" target="_blank" rel="noopener"><span class="lead">${icon("qr", "icon tint")}<span style="min-width:0"><span class="t">Print Install Sign</span><span class="s" style="display:block">A QR code staff can scan to put the app on their phone</span></span></span>${chev()}</a>`}
             <button class="row" type="button" data-act="install" id="installBtn" ${deferredInstall ? "" : "hidden"}><span class="lead">${icon("download", "icon tint")}<span class="t">Install on This Computer</span></span>${chev()}</button>
@@ -2407,7 +2454,7 @@ document.addEventListener("click", async e => {
   if (!t) return;
   const id = t.dataset.id;
   if (t.dataset.href && !e.target.closest("button,a,label,input")) { go(t.dataset.href); return; }
-  if (t.dataset.bucket) { if (t.getAttribute("aria-disabled") === "true") return; arBucket = t.dataset.bucket; renderMoney(); const nb = document.querySelector(`.agechip[data-bucket="${arBucket}"]`); if (nb) nb.focus({ preventScroll: true }); return; }
+  if (t.dataset.bucket) { if (t.getAttribute("aria-disabled") === "true") return; setMoneyFilter(t.dataset.bucket); const nb = document.querySelector(`.agechip[data-bucket="${arBucket}"]`); if (nb) nb.focus({ preventScroll: true }); return; }
   if (t.dataset.doc && !t.dataset.act) { currentDoc = t.dataset.doc; renderDocs(); const nb = document.querySelector(`.docbtn[data-doc="${currentDoc}"]`); if (nb) nb.focus(); return; }
   if (t.dataset.paypick) { const j = jobById(t.dataset.paypick); await closeModal(true); if (j) payModal(j); return; }
   if (t.dataset.remsend) { const j = jobById(id); if (j) remSend(t.dataset.remsend, j, t); return; }
@@ -2433,7 +2480,7 @@ document.addEventListener("click", async e => {
     case "link-send": return j && linkSend(t.dataset.how, j, t);
     case "link-off": return j && linkOff(j);
     case "link-preview": e.preventDefault(); return j && linkPreview(j, t);
-    case "print-help": return printText("Shop portal help", "DALE'S AUTO BODY · SHOP PORTAL\nHow to use it\n\n" + HELP.map(([a, b], i) => `${i + 1}. ${a.toUpperCase()}\n   ${b}`).join("\n\n") + "\n\nWebsite: daleskc.com/portal");
+    case "print-help": return printText("Shop Portal help", "DALE'S AUTO BODY · SHOP PORTAL\nHow to use it\n\n" + HELP.map(([a, b], i) => `${i + 1}. ${a.toUpperCase()}\n   ${b}`).join("\n\n") + "\n\nWebsite: daleskc.com/portal");
     case "big-text": { const on = !document.documentElement.classList.contains("big"); setBig(on); if (!$("overlay").hidden) await closeModal(true); route(true); toast(on ? "Larger Text is on. You can turn it off in Settings." : "Larger Text is off.", null, { ok: true }); return; }
     case "text-size": { setBig(t.type === "checkbox" ? t.checked : id === "big"); route(true); const sw = $("bigSw"); if (sw) sw.focus(); return; }
     case "tip-off": { tipOff = true; try { localStorage.setItem("dab.tipoff", "1"); } catch (e2) { /* private mode */ } route(true); return; }
@@ -2486,7 +2533,7 @@ document.addEventListener("click", async e => {
     case "edit-help": return S.isOwner && helpModal();
     case "add-member": return S.isOwner && memberModal();
     case "change-pw": return passwordModal();
-    case "rm-member": { const m = S.members.find(x => x.user_id === id); if (!(await confirmBox({ title: "Remove from Shop?", body: `${esc(m?.email || "They")} won't be able to sign in to the shop portal anymore.`, ok: "Remove from Shop", danger: true }))) return; const { error } = await sb.from("shop_members").update({ active: false }).eq("account_id", S.account.id).eq("user_id", id); if (error) return toast(friendly(error)); await reload(); route(true); return toast("Removed from the shop."); }
+    case "rm-member": { const m = S.members.find(x => x.user_id === id); if (!(await confirmBox({ title: "Remove from Shop?", body: `${esc(m?.email || "They")} won't be able to sign in to Shop Portal anymore.`, ok: "Remove from Shop", danger: true }))) return; const { error } = await sb.from("shop_members").update({ active: false }).eq("account_id", S.account.id).eq("user_id", id); if (error) return toast(friendly(error)); await reload(); route(true); return toast("Removed from the shop."); }
     case "toggle-coowner": { const m = S.members.find(x => x.user_id === id); if (!m) return; if (!(await confirmBox({ title: m.co_owner ? "Make Regular Member?" : "Make Co-owner?", body: m.co_owner ? "They keep using the portal but can't change shop info or the team." : "They'll be able to change shop info and add or remove team members.", ok: m.co_owner ? "Make Regular Member" : "Make Co-owner" }))) return; const { error } = await sb.from("shop_members").update({ co_owner: !m.co_owner }).eq("account_id", S.account.id).eq("user_id", id); if (error) return toast(friendly(error)); await reload(); route(true); return; }
     case "rm-invite": { const { error } = await sb.from("shop_invites").update({ active: false }).eq("account_id", S.account.id).eq("email", id); if (error) return toast(friendly(error)); await reload(); route(true); return toast("Invite canceled."); }
     case "sign-out": {
@@ -2537,9 +2584,12 @@ document.addEventListener("focusout", e => {
 });
 
 // ---- keep phone numbers, money, dates and times on one line; let long emails break only at @ and dots ----
+// Short hyphenated words stay whole too, so a car never splits at its hyphen ("2014 Ford F-" / "150", "Mercedes-" /
+// "Benz"); long hyphenated names are left free to wrap, so they can never push past the edge of a narrow screen.
 // Runs on every DOM change (screens, sheets, alerts, toasts), so no template has to remember it. Text nodes only:
 // input values and stored data are never touched, and copied text is unchanged.
-const TOKEN_RX = /[−-]?\$[\d,]+(?:\.\d\d)?|\(\d{3}\) \d{3}-\d{4}|\b\d{3}-\d{3}-\d{4}\b|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? \d{1,2}(?:, \d{4})?\b|\b\d{1,2}:\d\d ?[AP]M\b|[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+const TOKEN_RX = /[−-]?\$[\d,]+(?:\.\d\d)?|\(\d{3}\) \d{3}-\d{4}|\b\d{3}-\d{3}-\d{4}\b|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? \d{1,2}(?:, \d{4})?\b|\b\d{1,2}:\d\d ?[AP]M\b|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+/g;
+const HYPHEN_MAX = 14; // "Mercedes-Benz", "F-150", "CX-5", a plate; not "Montgomery-Smythe" or a long claim number
 const TOKEN_SKIP = "script,style,textarea,input,select,option,svg,.tok,[contenteditable]";
 function keepTokens(root) {
   if (!root || root.nodeType !== 1 && root.nodeType !== 3) return;
@@ -2552,9 +2602,11 @@ function keepTokens(root) {
     // a " · " separator stays with the word before it, so a wrapped line never starts with a dot
     if (tx.includes(" · ")) { n.nodeValue = tx.replace(/ · /g, "\u00a0· "); tx = n.nodeValue; }
     if (tx.length < 5) return;
-    TOKEN_RX.lastIndex = 0; if (!TOKEN_RX.test(tx)) return; TOKEN_RX.lastIndex = 0;
-    const frag = document.createDocumentFragment(); let last = 0, m;
-    while ((m = TOKEN_RX.exec(tx))) {
+    // a long hyphenated word stays plain text (part of the text around it), so a node holding only those is left alone
+    const longHy = t => /^[A-Za-z0-9-]+$/.test(t) && t.length > HYPHEN_MAX;
+    TOKEN_RX.lastIndex = 0; const ms = [...tx.matchAll(TOKEN_RX)].filter(x => !longHy(x[0])); if (!ms.length) return;
+    const frag = document.createDocumentFragment(); let last = 0;
+    for (const m of ms) {
       if (m.index > last) frag.appendChild(document.createTextNode(tx.slice(last, m.index)));
       const sp = document.createElement("span");
       if (m[0].includes("@")) { sp.className = "tok email"; m[0].split(/(?=[@.])/).forEach((part, i) => { if (i) sp.appendChild(document.createElement("wbr")); const ep = document.createElement("span"); ep.className = "ep"; ep.textContent = part; sp.appendChild(ep); }); }

@@ -15,24 +15,24 @@
   /* light appearance: cream page, white cards, darkened rust with white text */
   --page: #f5eee2; --page-2: #f5eee2; --panel: #ffffff; --text: #0d1c2a; --muted: #4a5866; --label: #4a5866; --line: rgba(13,28,42,.14);
   --act: #C83802; --act-hover: #A93002; --on-act: #ffffff; --link: #C83802; --focus: #0F4C8A; --brand: #0f2740; --eyebrow: #8a5a00;
-  --field-bg: #ffffff; --field-line: #7d8590; --line-btn: rgba(13,28,42,.45); --ok-bg: rgba(20,108,60,.10); --ok-line: rgba(20,108,60,.55); --err: #D70015;
+  --field-bg: #ffffff; --field-line: #7d8590; --line-btn: rgba(13,28,42,.45); --ok-bg: rgba(20,108,60,.10); --ok-line: rgba(20,108,60,.55); --err: #B8123F; /* same error tokens as the app (index.html --red) */
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --page: #0d1c2a; --page-2: #0f2134; --panel: #13283f; --text: #f5eee2; --muted: #a9b6c8; --label: #d8cabc; --line: rgba(255,255,255,.12);
     --act: #C93A00; --act-hover: #DE4300; --on-act: #ffffff; --link: #FF8A5B; --focus: #e8bf57; --brand: #f5eee2; --eyebrow: #e8bf57;
-    --field-bg: rgba(0,0,0,.2); --field-line: rgba(255,255,255,.28); --line-btn: rgba(255,255,255,.35); --ok-bg: rgba(95,211,154,.14); --ok-line: rgba(95,211,154,.6); --err: #ff8a70;
+    --field-bg: rgba(0,0,0,.2); --field-line: rgba(255,255,255,.28); --line-btn: rgba(255,255,255,.35); --ok-bg: rgba(95,211,154,.14); --ok-line: rgba(95,211,154,.6); --err: #FF85A2;
   }
 }
 /* Increase Contrast: darker secondary text and labels, stronger lines and field borders, accent at 7:1 or better */
 @media (prefers-contrast: more) {
   :root { --muted: #2f3b47; --label: #2f3b47; --line: rgba(13,28,42,.42); --field-line: #4a525c; --line-btn: rgba(13,28,42,.85);
-    --act: #8A2500; --act-hover: #6F1E00; --link: #8A2500; --focus: #0A3A6B; --eyebrow: #6b4500; --ok-line: rgba(20,108,60,.9); --err: #A0000F; }
+    --act: #8A2500; --act-hover: #6F1E00; --link: #8A2500; --focus: #0A3A6B; --eyebrow: #6b4500; --ok-line: rgba(20,108,60,.9); --err: #9A0830; }
 }
 @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
   :root { --muted: #d0d9e4; --label: #efe4d8; --line: rgba(255,255,255,.38); --field-line: rgba(255,255,255,.7); --line-btn: rgba(255,255,255,.75);
-    --act: #8A2500; --act-hover: #A32D00; --link: #FFB08F; --focus: #f3d27f; --eyebrow: #f3d27f; --ok-line: rgba(95,211,154,.95); --err: #ffb59e; }
+    --act: #8A2500; --act-hover: #A32D00; --link: #FFB08F; --focus: #f3d27f; --eyebrow: #f3d27f; --ok-line: rgba(95,211,154,.95); --err: #FFB8CA; }
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -74,6 +74,11 @@ input:focus { border-color: var(--focus); outline: 2px solid var(--focus); outli
 .btn.primary:hover { background: var(--act-hover); }
 .btn.line { background: transparent; color: var(--text); border: 1.5px solid var(--line-btn); }
 .btn:disabled { opacity: .6; }
+.btn:disabled, input:disabled { cursor: not-allowed; }
+input:disabled { opacity: .6; }
+/* a neutral note (not an error): the preview's reason Approve is off */
+.info { display: flex; gap: 8px; align-items: flex-start; font-size: 1rem; color: var(--muted); background: var(--page); border-radius: 10px; padding: 10px 12px; }
+.info svg { flex: none; width: 1.25em; height: 1.25em; margin-top: .1em; }
 .ok { background: var(--ok-bg); border-color: var(--ok-line); }
 .ok b { font-size: 1.15rem; }
 .err { color: var(--err); font-size: 1rem; font-weight: 600; display: flex; gap: 8px; align-items: flex-start; }
@@ -121,6 +126,7 @@ a { color: var(--link); }
         <div class="field"><label for="nm">Your full name <span class="req">(required)</span></label><input id="nm" autocomplete="name" autocapitalize="words" enterkeyhint="done" aria-required="true" aria-describedby="nmErr">
           <div class="err" id="nmErr" role="alert"></div></div>
         <button class="btn primary" id="approve" type="submit"><span>Approve This Estimate</span></button>
+        <div class="info" id="pvInfo" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5M12 7.6v.2"/></svg><span>Approve is turned off in this preview, so nothing can be sent from here. Your customer taps Approve on their own phone.</span></div>
         <div class="err" id="err" role="alert"></div>
       </form>
       <div class="card"><h2>Questions?</h2><div id="contact" class="small"></div><div id="contactPhone" class="small printonly"></div><a class="btn line" id="call" href="tel:+19133716654"><span>Call (913) 371-6654</span></a></div>
@@ -176,8 +182,9 @@ a { color: var(--link); }
     const work = j.title && !(j.title.trim() === "Estimate" && !j.description) ? j.title : "";
     $("work").textContent = work; $("work").parentElement.hidden = !work;
     $("claimRow").hidden = !(j.claim || j.insurer);
-    $("claim").innerHTML = ""; if (j.insurer) $("claim").append(j.insurer + (j.claim ? " · " : ""));
-    if (j.claim) { const n = document.createElement("span"); n.className = "nw"; n.textContent = "Claim #" + j.claim; $("claim").append(n); }
+    // the " · " stays with the claim number after it, so a wrapped line never ends on a lone dot
+    $("claim").innerHTML = ""; if (j.insurer) $("claim").append(j.insurer + (j.claim ? " " : ""));
+    if (j.claim) { const n = document.createElement("span"); n.className = "nw"; n.textContent = (j.insurer ? "· " : "") + "Claim #" + j.claim; $("claim").append(n); }
     $("notesRow").hidden = !j.description; $("notes").textContent = j.description || "";
     $("payHow").hidden = j.status !== "invoiced";
     // one voice: the shop speaks as "we". Hours and a contact name come from the server when it sends them.
@@ -207,7 +214,10 @@ a { color: var(--link); }
       $("approved").querySelector("b").textContent = `You approved this ${j.amount ? money(j.amount) + " " : ""}repair on ${fmtDate(j.approved_at)}.${j.approved_name ? " Signed: " + j.approved_name + "." : ""}`;
       $("approved").querySelector("div").textContent = `What happens next: ${s.contact ? s.contact + " will call you" : "We'll call you"} to set a day to bring the car in. Nothing to pay until the work is done.`;
       if (justApproved) { justApproved = false; $("approved").scrollIntoView({ block: "center", behavior: reduceMotion() ? "auto" : "smooth" }); $("approved").focus({ preventScroll: true }); }
-    } else if (isEst && j.amount) { $("approveCard").hidden = false; setLabel($("approve"), `Approve ${money(j.amount)} Repair`); }
+    } else if (isEst && j.amount) { $("approveCard").hidden = false; setLabel($("approve"), `Approve ${money(j.amount)} Repair`);
+      // the shop's preview: Approve is dimmed and can't be tapped, and a neutral note beside it says why
+      const pv = !!(preview && !justApproved); $("approve").disabled = pv; $("nm").disabled = pv; $("pvInfo").hidden = !pv;
+      if (pv) $("approve").setAttribute("aria-describedby", "pvInfo"); else $("approve").removeAttribute("aria-describedby"); }
     if (s.phone) store.set(s.phone);
     const phone = s.phone || store.get() || FALLBACK_PHONE;
     $("contact").textContent = [s.address, s.hours || DEFAULT_HOURS].filter(Boolean).join(" · "); $("contactPhone").textContent = "Phone: " + phone;
@@ -217,13 +227,14 @@ a { color: var(--link); }
   }
   // a button's label is always ONE inline span inside the flex button, so spaces around money and phone numbers survive
   function setLabel(btn, text) { const sp = document.createElement("span"); sp.textContent = text; btn.replaceChildren(sp); }
-  // keep money, phone numbers and dates on one line (text nodes only)
+  // keep money, phone numbers, dates and short hyphenated words ("F-150", "Mercedes-Benz") on one line (text nodes only).
+  // Long hyphenated words (over 14 characters) are left free to wrap so they never run off a narrow screen.
   function keepTokens(root) {
-    const rx = /\$[\d,]+(?:\.\d\d)?|\(\d{3}\) \d{3}-\d{4}|\b(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4}\b/g;
+    const rx = /\$[\d,]+(?:\.\d\d)?|\(\d{3}\) \d{3}-\d{4}|\b(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4}\b|[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+/g;
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); const ns = []; let n;
     while ((n = w.nextNode())) if (!n.parentElement.closest(".nw,script,style")) ns.push(n);
     ns.forEach(n => { const tx = n.nodeValue; rx.lastIndex = 0; if (!rx.test(tx)) return; rx.lastIndex = 0; const f = document.createDocumentFragment(); let last = 0, m;
-      while ((m = rx.exec(tx))) { if (m.index > last) f.append(tx.slice(last, m.index)); const sp = document.createElement("span"); sp.className = "nw"; sp.textContent = m[0]; f.append(sp); last = m.index + m[0].length; }
+      while ((m = rx.exec(tx))) { if (/^[A-Za-z0-9-]+$/.test(m[0]) && m[0].length > 14) continue; if (m.index > last) f.append(tx.slice(last, m.index)); const sp = document.createElement("span"); sp.className = "nw"; sp.textContent = m[0]; f.append(sp); last = m.index + m[0].length; }
       if (last < tx.length) f.append(tx.slice(last)); n.replaceWith(f); });
   }
   $("printRc").addEventListener("click", () => window.print());
@@ -233,7 +244,7 @@ a { color: var(--link); }
   $("approveCard").addEventListener("submit", async e => {
     e.preventDefault();
     const name = $("nm").value.trim();
-    if (preview) { setErr($("err"), "This is a preview, so nothing was sent. Your customer taps Approve here."); return; }
+    if (preview) return; // Approve is disabled in a preview (see render); nothing is ever sent from one
     if (name.length < 2) { nameErr("Type your full name to approve the estimate."); $("nm").focus(); return; }
     nameErr("");
     const b = $("approve"), label = b.textContent; b.disabled = true; setLabel(b, "Saving…"); setErr($("err"), "");

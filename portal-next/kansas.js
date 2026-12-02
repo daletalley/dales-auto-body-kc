@@ -140,7 +140,7 @@ const vehicleLine = c => { const v = c.vehicle; return `${P(v.year, "year")} ${P
 const isVeh = c => c.track === "repair" || c.track === "tow";
 const subjectLine = c => isVeh(c) ? vehicleLine(c) : `work at ${P(c.property.address, "property address")}`;
 const signature = c => `Sincerely,\n\n\n______________________________\n${P(c.claimant.name, "your business name")}\n${P(c.claimant.address, "your address")}\n${P(c.claimant.phone, "phone")}`;
-const FOOT = "\n\n— Draft prepared with the Dale's Auto Body shop portal. Not legal advice; check current Kansas law before sending or filing.";
+const FOOT = "\n\n— Draft prepared with the Dale's Auto Body Shop Portal. Not legal advice; check current Kansas law before sending or filing.";
 
 function docsFor(c) {
   const list = [{ key: "demand", label: "Demand letter" }];
