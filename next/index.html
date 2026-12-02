@@ -69,7 +69,7 @@
   --sep-strong:#6b7480; --ring:#46505c; --accent:#9a2b00; --accent-press:#7d2300; --on-accent:#fff; --eyebrow:#5c3f0b;
 }}
 @media (prefers-contrast:more) and (prefers-color-scheme:dark){:root{
-  --sep-strong:#a9b6c6; --ring:#d8cabc; --accent:#ff7a3d; --accent-press:#ff8f5c; --on-accent:#0d1c2a; --eyebrow:#f2d27f;
+  --sep-strong:#a9b6c6; --ring:#d8cabc; --accent:#ff8f5c; --accent-press:#ffa477; --on-accent:#0d1c2a; --eyebrow:#f2d27f;
 }}
 
 /* Dynamic Type: on iPhone the root follows the Text Size setting */
@@ -169,7 +169,7 @@ main{container:page/inline-size}
 .hero-photo img{width:100%;height:100%;object-fit:cover}
 @media (max-width:48rem){.hero .grid2{grid-template-columns:minmax(0,1fr);gap:2.25rem}}
 @media (min-width:48.01rem) and (max-width:64rem){.hero .grid2{gap:2rem}.hero .btns{flex-direction:column;align-items:stretch}.visit .btns{max-width:26rem}}
-@media (max-height:31.25rem) and (orientation:landscape){.hero .grid2{align-items:start}.hero{padding:1.25rem 0 2rem}.hero .eyebrow{margin-bottom:.4rem}.hero h1{font-size:2.75rem}.hero .lede{margin:.5rem 0 .9rem}.hero .status{margin-bottom:.9rem;padding-block:6px}.weekhours{margin:-.5rem 0 .9rem}.bar .wrap{min-height:52px}section.s{padding:2rem 0}.s-head{margin-bottom:1.25rem}.dock{display:none!important}body{padding-bottom:0!important}}
+@media (max-height:31.25rem) and (orientation:landscape){.hero .grid2{align-items:start}.hero .grid2>div:first-child{display:flex;flex-direction:column}.hero .grid2>div:first-child>[data-hero-btns]{order:3;margin-bottom:.9rem}.hero .grid2>div:first-child>.status{order:4}.hero .grid2>div:first-child>.chips{order:5}.hero{padding:1.25rem 0 2rem}.hero .eyebrow{margin-bottom:.4rem}.hero h1{font-size:2.75rem}.hero .lede{margin:.5rem 0 .9rem}.hero .status{margin-bottom:.9rem;padding-block:6px}.weekhours{display:none}.bar .wrap{min-height:52px}section.s{padding:2rem 0}.s-head{margin-bottom:1.25rem}.dock{display:none!important}body{padding-bottom:0!important}}
 @media (max-width:37.5rem){.hero{padding:1.75rem 0 2rem}.hero .btns{flex-direction:column;align-items:stretch}.hero-photo{border-radius:20px}}
 
 /* ---------- sections ---------- */
@@ -220,7 +220,6 @@ p,h3{text-wrap:pretty}
 /* ---------- visit ---------- */
 .visit{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
 @media (max-width:48rem){.visit{grid-template-columns:minmax(0,1fr)}}
-.hours{max-width:32rem}
 .card .k{color:var(--eyebrow);text-transform:uppercase;letter-spacing:.16em;font-size:var(--t-caption);font-weight:700}
 .card .addr{font-size:1.5rem;font-weight:600;line-height:1.3;margin:.5rem 0 .25rem;color:var(--label);letter-spacing:-.01em}
 .card .phone{font-size:var(--t-body);color:var(--label-2);margin-bottom:.9rem}
