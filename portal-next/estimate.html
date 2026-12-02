@@ -57,12 +57,14 @@ h1 { font-family: "Bebas Neue", Impact, sans-serif; font-weight: 400; font-size:
 .row > .v { min-width: 0; }
 .v { text-align: right; font-weight: 600; overflow-wrap: anywhere; }
 .nw { white-space: nowrap; }
+.ln { display: block; }
 h1, h2 { text-wrap: balance; } body { text-wrap: pretty; }
 @media (max-width: 520px) { .row { flex-direction: column; gap: 2px; } .v { text-align: left; } .k { font-size: 1rem; } }
 .total { font-family: "Bebas Neue", Impact, sans-serif; font-size: 2.75rem; line-height: 1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 8px; }
 @media (max-width: 520px) { .photos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.jump { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 700; color: var(--link); }
+.jump { display: inline-flex; align-items: center; gap: 6px; min-height: 2.75rem; font-weight: 700; color: var(--link); }
+svg.dn { width: 1.1em; height: 1.1em; flex: none; }
 @media print { body { background: #fff; color: #111; } .card { background: #fff; border-color: #ccc; color: #111; } .k, .small { color: #333 !important; } .btn, #photoCard, .noprint { display: none !important; } .brand .name { color: #0f2740; } .brand .sub { color: #8a5a00; } }
 .photos a { display: block; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: #000; min-height: 2.75rem; }
 .photos img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
@@ -120,7 +122,7 @@ a { color: var(--link); }
         <div class="row" id="claimRow"><span class="k">Insurance</span><span class="v" id="claim"></span></div>
         <div class="row" id="notesRow"><span class="k">Notes</span><span class="v" id="notes"></span></div>
       </div>
-      <div class="card"><div class="k" id="totalLabel">Estimate total</div><div class="total" id="total"></div><div class="small" id="totalNote"></div><a class="jump" id="jump" href="#approveCard" hidden>Ready? Jump to Approve ↓</a><button class="btn line" id="printRc" type="button" hidden><span>Save or Print Receipt</span></button><div class="small" id="payHow" hidden></div></div>
+      <div class="card"><div class="k" id="totalLabel">Estimate total</div><div class="total" id="total"></div><div class="small" id="totalNote"></div><a class="jump" id="jump" href="#approveCard" hidden>Ready? Jump to Approve<svg class="dn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v15M6 13l6 6 6-6"/></svg></a><button class="btn line" id="printRc" type="button" hidden><span>Save or Print Receipt</span></button><div class="small" id="payHow" hidden></div></div>
       <div class="card" id="photoCard" hidden><h2>Estimate pages and photos</h2><div class="small">Tap a photo to see it full size.</div><div class="photos" id="photos"></div></div>
       <form class="card" id="approveCard" hidden novalidate>
         <h2>Ready to go ahead?</h2>
@@ -184,9 +186,9 @@ a { color: var(--link); }
     const work = j.title && !(j.title.trim() === "Estimate" && !j.description) ? j.title : "";
     $("work").textContent = work; $("work").parentElement.hidden = !work;
     $("claimRow").hidden = !(j.claim || j.insurer);
-    // the " · " stays with the claim number after it, so a wrapped line never ends on a lone dot
-    $("claim").innerHTML = ""; if (j.insurer) $("claim").append(j.insurer + (j.claim ? " " : ""));
-    if (j.claim) { const n = document.createElement("span"); n.className = "nw"; n.textContent = (j.insurer ? "· " : "") + "Claim #" + j.claim; $("claim").append(n); }
+    // insurer on one line, the claim number on its own line under it (no separator dot to strand at a line start)
+    $("claim").innerHTML = ""; if (j.insurer) { const n = document.createElement("span"); n.className = "ln"; n.textContent = j.insurer; $("claim").append(n); }
+    if (j.claim) { const n = document.createElement("span"); n.className = "ln nw"; n.textContent = "Claim #" + j.claim; $("claim").append(n); }
     $("notesRow").hidden = !j.description; $("notes").textContent = j.description || "";
     $("payHow").hidden = j.status !== "invoiced";
     // one voice: the shop speaks as "we". Hours and a contact name come from the server when it sends them.

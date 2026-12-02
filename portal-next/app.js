@@ -142,7 +142,7 @@ const chev = (txt = "") => `<span class="chev">${txt}</span>`;
 const searchField = () => `<button class="searchfield" type="button" data-act="search">${icon("search")}<span>Name, car, plate or VIN</span></button>`;
 // money input: shows $, opens the decimal keypad, rejects letters, formats as 1,234.56 when you leave it
 const moneyVal = v => (v === "" || v == null || !(+v || +v === 0)) ? "" : (+v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const moneyInput = (id, v = "", extra = "") => `<div class="money"><input id="${id}" inputmode="decimal" autocomplete="off" data-money value="${esc(moneyVal(v))}" placeholder="0.00" ${extra}></div>`;
+const moneyInput = (id, v = "", extra = "") => `<div class="money"><input id="${id}" inputmode="decimal" autocomplete="off" data-money value="${esc(moneyVal(v))}" ${extra}></div>`;
 document.addEventListener("beforeinput", e => { if (e.target.matches?.("input[data-money]") && e.inputType === "insertText" && e.data && /[^\d.,]/.test(e.data)) e.preventDefault(); });
 document.addEventListener("focusout", e => {
   const t = e.target; if (!t.matches) return;
@@ -153,21 +153,31 @@ document.addEventListener("focusout", e => {
 // ---- status bar for confirmations and Undo: stays until your next action or until you dismiss it ----
 // "Next action" = tapping another control, going to another screen, opening or closing a sheet, or another save
 // (which shows its own bar). Scrolling or reading is not an action, so the bar (and its Undo) stays while you scroll.
-// It never covers a control: inside a sheet it takes its own row above the sheet's buttons; on a screen the page's
-// bottom padding grows by its height, so the last control can always be scrolled clear of it.
-let toastAt = 0, toastHash = "", toastY = 0, toastSheetY = 0;
+// It never covers a control and never scrolls the page:
+// - in a sheet it takes its own row above the sheet's buttons;
+// - on a job screen it is an inline strip in the page, at the top of the Next Step card (in normal flow, so the
+//   card's buttons simply sit below it);
+// - on other screens it floats above the tab bar, and the page's bottom padding grows by its height so every control
+//   can be scrolled clear of it. If, where it lands, it would sit over a filled (primary) button, it goes inline
+//   instead, at the top of the screen under the title.
+let toastAt = 0, toastHash = "";
 let toastHold = null; // while set, toasts are collected and shown later (after a follow-up sheet closes)
 // opts.jobId: the bar is about that job. Shown anywhere but that job's own screen, it also offers Open Job.
 function toast(text, action, opts = {}) {
   if (toastHold) { toastHold.push([text, action, opts]); return; }
   const el = $("toast");
   const openJob = opts.jobId && jobById(opts.jobId) && location.hash !== "#job/" + opts.jobId && $("overlay").hidden;
-  const acts = (action ? `<button class="linkbtn" type="button" id="toastAct">${esc(action.label)}</button>` : "") + (openJob ? `<button class="linkbtn" type="button" id="toastOpen">Open Job</button>` : "");
+  const acts = (action ? `<button class="linkbtn" type="button" id="toastAct">${icon("undo")}${esc(action.label)}</button>` : "") + (openJob ? `<button class="linkbtn" type="button" id="toastOpen">Open Job</button>` : "");
   el.innerHTML = (opts.ok ? `<span class="ok">${icon("check")}</span>` : "") + `<span class="tx">${esc(text)}</span>` + (acts ? `<span class="tacts">${acts}</span>` : "") + `<button class="iconbtn" type="button" id="toastX" aria-label="Dismiss">${icon("close")}</button>`;
+  if (action && !/^undo/i.test(action.label)) el.querySelector("#toastAct svg")?.remove();
   el.hidden = false; placeToast(); toastAt = Date.now();
   if (action) $("toastAct").onclick = () => { hideToast(); action.run(); };
   if (openJob) $("toastOpen").onclick = () => { hideToast(); go("job/" + opts.jobId); };
   $("toastX").onclick = hideToast;
+  // inline on the screen: the control you used is usually gone (the screen was redrawn), so the keyboard lands on
+  // the strip's first action, without moving the page
+  const ae = document.activeElement;
+  if (el.classList.contains("inline") && (!ae || ae === document.body || !ae.isConnected || ae === $("main"))) { const f = $("toastAct") || $("toastOpen"); if (f) { try { f.focus({ preventScroll: true }); } catch (e) { /* gone */ } } }
   settleFocus();
 }
 // what a toast calls a job: "Angela's Honda Accord" (the customer's first name and the car, no year)
@@ -177,35 +187,46 @@ function jobRef(j) {
   return first ? `${first}'s ${car}` : `The ${car}`;
 }
 const firstName = j => (cust(j.customer_id)?.name || "").trim().split(/\s+/)[0] || "the customer";
-function placeToast() {
-  const el = $("toast"), m = $("modal");
-  const inSheet = !$("overlay").hidden && !!m.querySelector(".mbody");
-  el.classList.toggle("insheet", inSheet);
-  if (inSheet) { const foot = m.querySelector(":scope > .modalfoot"); if (foot) m.insertBefore(el, foot); else m.appendChild(el); }
-  else if (el.parentElement !== document.body) document.body.appendChild(el);
-  toastHash = location.hash; toastY = window.scrollY; toastSheetY = inSheet ? m.querySelector(".mbody").scrollTop : 0;
-  document.documentElement.style.setProperty("--toast-h", inSheet ? "0px" : (el.offsetHeight + 12) + "px");
-  if (!inSheet) requestAnimationFrame(toastClear);
-}
-// on a screen: the page's bottom padding grows by the bar's height (--toast-h), so anything under the bar can be
-// scrolled clear of it. The page is only moved for you when all of these are true: the screen wasn't just opened or
-// redrawn (you're looking at what you were looking at), a primary button is really under the bar, and the screen's
-// header (the name and car on a job) stays in view after the nudge.
-let renderedAt = 0;
-function toastClear() {
-  const el = $("toast"); if (el.hidden || el.classList.contains("insheet") || !$("overlay").hidden) return;
-  if (Date.now() - renderedAt < 2500) return;
+// where an inline strip goes when the spot it wants is scrolled out of sight: before the first block of the screen
+// that starts in view, so it is seen and nothing above it moves
+function firstBlockInView(main) {
   const navB = $("navbar").getBoundingClientRect().bottom;
-  const tr = el.getBoundingClientRect(); const gap = 12;
-  const under = [...$("main").querySelectorAll(".nextcard .btn.primary, .btn.primary")].filter(b => b.offsetParent).map(b => b.getBoundingClientRect())
-    .filter(r => r.bottom > tr.top - gap && r.top < tr.bottom && r.right > tr.left && r.left < tr.right);
-  if (!under.length) return;
-  const dy = Math.max(...under.map(r => r.bottom - (tr.top - gap)));
-  const head = $("main").querySelector(":scope > .head, :scope > .pagehead");
-  const headRoom = head ? head.getBoundingClientRect().top - navB : Infinity; // the header's top must stay under the bar
-  if (dy < 1 || dy > headRoom) return;
-  window.scrollBy({ top: dy, behavior: "auto" }); toastY = window.scrollY;
+  return [...main.children].find(c => c !== $("toast") && c.offsetParent && c.getBoundingClientRect().top >= navB - 1) || null;
 }
+function placeToast() {
+  const el = $("toast"), m = $("modal"), main = $("main");
+  const inSheet = !$("overlay").hidden && !!m.querySelector(".mbody");
+  el.classList.toggle("insheet", inSheet); el.classList.remove("inline");
+  let inline = false;
+  if (inSheet) { const foot = m.querySelector(":scope > .modalfoot"); if (foot) m.insertBefore(el, foot); else m.appendChild(el); }
+  else {
+    const navB = $("navbar").getBoundingClientRect().bottom;
+    const putInline = (before, parent = main) => { el.classList.add("inline"); if (before) parent.insertBefore(el, before); else parent.appendChild(el); inline = true; };
+    const head = main.querySelector(":scope > .pagehead, :scope > .head");
+    const afterHead = () => head && head.getBoundingClientRect().bottom > navB ? head.nextElementSibling : firstBlockInView(main);
+    if (main.dataset.view === "job") {
+      // the job screen: at the top of the Next Step card, or (scrolled past it) above the first block in view
+      const card = main.querySelector(":scope > .nextcard");
+      if (card && card.getBoundingClientRect().top >= navB - 1) putInline(card.firstElementChild, card); else putInline(afterHead());
+    } else {
+      if (el.parentElement !== document.body) document.body.appendChild(el);
+      const tr = el.getBoundingClientRect(), gap = 8;
+      const covers = [...main.querySelectorAll(".btn.primary")].filter(b => b.offsetParent).map(b => b.getBoundingClientRect())
+        .some(r => r.bottom > tr.top - gap && r.top < tr.bottom + gap && r.right > tr.left && r.left < tr.right && r.bottom > navB);
+      if (covers) putInline(afterHead());
+    }
+  }
+  toastHash = location.hash;
+  document.documentElement.style.setProperty("--toast-h", inSheet || inline ? "0px" : (el.offsetHeight + 12) + "px");
+}
+// the screen was redrawn (route) or resized: put the bar back where it belongs, keeping keyboard focus on it
+function retoast() {
+  const el = $("toast"); if (el.hidden || el.classList.contains("insheet") || !$("overlay").hidden || location.hash !== toastHash) return;
+  const had = el.contains(document.activeElement) && document.activeElement;
+  placeToast();
+  if (had && had.isConnected) { try { had.focus({ preventScroll: true }); } catch (e) { /* gone */ } }
+}
+window.addEventListener("resize", () => { if (!$("toast").hidden && !$("toast").classList.contains("insheet")) retoast(); });
 // after a sheet saves and closes, the keyboard lands on the bar's action (Undo) if there is one, otherwise back on
 // the control that opened the sheet (found again when the screen was redrawn), the same as Esc
 let saveFocus = null; // { until, key }
@@ -229,15 +250,15 @@ function settleFocus() {
 // shown by the same step (Save shows "Work done. Undo" and then closes its sheet): then the bar moves with you
 const toastFresh = () => !$("toast").hidden && Date.now() - toastAt < 1000;
 function hideToast() {
-  const el = $("toast"); el.hidden = true; el.innerHTML = ""; el.classList.remove("insheet");
+  const el = $("toast"); el.hidden = true; el.innerHTML = ""; el.classList.remove("insheet", "inline");
   if (el.parentElement !== document.body) document.body.appendChild(el);
   document.documentElement.style.setProperty("--toast-h", "0px");
 }
 // only a tap on a control counts as your next action; a tap on empty space or on text leaves the bar where it is
 document.addEventListener("click", e => { if ($("toast").hidden || e.target.closest("#toast") || Date.now() - toastAt < 400) return; if (!e.target.closest("button,a[href],input,select,textarea,label,summary,[data-href],[role=radio],[role=button]")) return; hideToast(); }, true);
 window.addEventListener("hashchange", () => { if (!$("toast").hidden && location.hash !== toastHash) hideToast(); });
-// scrolling never hides the bar. On a screen, the page's bottom padding already includes the bar's height, so the
-// last control can always be scrolled clear of it; toastClear() moves a main button out from under it when it appears.
+// scrolling never hides the bar. A floating bar's height is part of the page's bottom padding, so the last control
+// can always be scrolled clear of it.
 
 // a button that does slow work shows a spinner and "Saving…" (or its data-busy text) and can't be tapped twice
 async function busy(btn, fn) {
@@ -281,7 +302,7 @@ function openModal(html, opts = {}) {
   // nothing to commit: a plain "Close" (Done is only ever paired with Cancel), or a leading Cancel when the caller asks
   if (!cancel && !trail.children.length) { if (opts.cancelOnly) lead.innerHTML = `<button class="btn plain" type="button" data-act="close">Cancel</button>`; else trail.innerHTML = `<button class="btn plain" type="button" data-act="close">Close</button>`; }
   { const mb = body; if (!mb.querySelector(FOCUSABLE)) { mb.tabIndex = 0; mb.setAttribute("role", "region"); mb.setAttribute("aria-label", $("mTitle").textContent || "Details"); } }
-  sheetNet();
+  sheetNet(); addClears(body);
   $("overlay").hidden = false; if (keepToast) placeToast(); document.body.style.overflow = "hidden"; modalDirty = false; modalOnClose = opts.onClose || null; modalOnDiscard = opts.onDiscard || null; modalGate = null;
   body.scrollTop = 0;
   const f = m.querySelector("[autofocus]") || (!coarse && body.querySelector("input:not([type=hidden]):not([type=file]):not([readonly]),select,textarea"));
@@ -291,6 +312,20 @@ function openModal(html, opts = {}) {
   head.addEventListener("touchstart", e => { if (e.target.closest("button")) return; sy = e.touches[0].clientY; }, { passive: true });
   head.addEventListener("touchmove", e => { if (sy == null) return; m.style.transform = `translateY(${Math.max(0, e.touches[0].clientY - sy)}px)`; }, { passive: true });
   head.addEventListener("touchend", e => { if (sy == null) return; const dy = e.changedTouches[0].clientY - sy; sy = null; m.style.transform = ""; if (dy > 90) closeModal(); });
+}
+// name and phone fields in sheets get a Clear (×) button while they have text (search fields already have one;
+// money fields and notes don't get one)
+const CLEAR_IDS = ["ajName", "ajPhone", "cuName", "cuPhone", "stName", "stPhone", "hpName", "hpPhone", "ejAdj", "ejAdjPh"];
+function addClears(root) {
+  CLEAR_IDS.forEach(id => {
+    const inp = root.querySelector("#" + id); if (!inp || inp.closest(".clearable")) return;
+    const w = document.createElement("div"); w.className = "clearable"; inp.before(w); w.appendChild(inp);
+    const lab = root.querySelector(`label[for="${id}"]`); const what = lab ? lab.textContent.replace(/\(optional\)/i, "").trim().toLowerCase() : "text";
+    const b = document.createElement("button"); b.type = "button"; b.className = "clearx"; b.setAttribute("aria-label", "Clear " + what); b.innerHTML = icon("xcircle"); w.appendChild(b);
+    const sync = () => { b.hidden = !inp.value || inp.readOnly || inp.hidden; };
+    inp.addEventListener("input", sync); inp.addEventListener("focus", sync); inp.addEventListener("change", sync); sync();
+    b.addEventListener("click", () => { inp.value = ""; inp.dispatchEvent(new Event("input", { bubbles: true })); sync(); inp.focus(); });
+  });
 }
 // offline while a sheet is open: the offline bar is behind the sheet, so the sheet says it too
 function sheetNet() {
@@ -818,7 +853,8 @@ const LEGAL = `<p class="legal">Shop Portal is private to Dale's Auto Body. Lien
 const TOP = ["home", "jobs", "money", "customers", "settings"];
 const TAB_OF = { home: "home", jobs: "jobs", job: "jobs", money: "money", liens: "money", lien: "money", customers: "customers", customer: "customers", settings: "settings", help: "settings" };
 const TITLES = { home: "Today", jobs: "Jobs", job: "Job", money: "Money Owed", customers: "Customers", customer: "Customer", liens: "Lien Cases", lien: "Lien Case", settings: "Settings", help: "Help" };
-const LARGE = new Set(["home", "jobs", "money", "customers", "settings", "liens", "help"]);
+// large (Bebas) titles only on the five top-level tab screens; pushed screens (Lien Cases, Help) use the standard title
+const LARGE = new Set(["home", "jobs", "money", "customers", "settings"]);
 const ROUTE_KEY = "dab.route.v1";
 let curTab = null, tabState = {}, navStack = [], lastHash = location.hash, restoring = null;
 try { tabState = JSON.parse(localStorage.getItem("dab.tabs.v1") || "{}") || {}; } catch (e) { tabState = {}; }
@@ -894,15 +930,16 @@ function route(keepScroll, fromNav) {
   if (view !== "lien") currentLien = null;
   navBar(views[view] ? view : "home", id);
   $("main").dataset.view = views[view] ? view : "home"; $("navbar").dataset.view = $("main").dataset.view;
+  { const tb = $("toast"); if ($("main").contains(tb)) document.body.appendChild(tb); } // the redraw would remove an inline bar
   (views[view] || renderHome)();
-  renderedAt = Date.now();
+  retoast();
   badges();
   document.title = `${TITLES[view] || "Today"} · Shop Portal`;
   if (restoring) { const y = restoring.y || 0; restoring = null; requestAnimationFrame(() => window.scrollTo(0, y)); return; }
   // "show": a row on Today named a group on this screen, so open the screen at that group
   const show = !keepScroll && q.get("show"); const target = show && { in_progress: "lane-in_progress", unbilled: "unbH" }[show] && $({ in_progress: "lane-in_progress", unbilled: "unbH" }[show]);
   if (target) { window.scrollTo(0, 0); target.tabIndex = -1; const sec = target.closest("section") || target; requestAnimationFrame(() => { sec.scrollIntoView({ block: "start", behavior: "auto" }); target.focus({ preventScroll: true }); }); return; }
-  if (!keepScroll) { window.scrollTo(0, 0); if (fromNav) $("main").focus({ preventScroll: true }); }
+  if (!keepScroll) { window.scrollTo(0, 0); retoast(); if (fromNav) $("main").focus({ preventScroll: true }); }
   settleFocus();
 }
 const go = h => { if (location.hash === "#" + h) route(); else location.hash = h; };
@@ -921,8 +958,13 @@ const RECENT_KEY = "dab.recent.v1";
 const recentGet = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) || "[]") || []; } catch (e) { return []; } };
 const recentAdd = q => { q = q.trim(); if (q.length < 2) return; try { localStorage.setItem(RECENT_KEY, JSON.stringify([q, ...recentGet().filter(x => x.toLowerCase() !== q.toLowerCase())].slice(0, 6))); } catch (e) { /* storage blocked */ } };
 let searchHits = [], searchOn = 0, searchKbd = false;
-function searchResults(q) {
+function searchResults(q, from) {
   q = q.trim().toLowerCase();
+  // opened from Customers: before you type, it lists customers (A to Z), not open jobs
+  if (q.length < 2 && from === "customers" && S.customers.length) {
+    const cs = [...S.customers].sort((a, b) => (a.name || "").localeCompare(b.name || "")).slice(0, 8);
+    return { title: "Customers", hits: cs.map(c => ({ kind: "Customer", label: c.name, sub: c.phone || c.email || "", href: "customer/" + c.id })) };
+  }
   if (q.length < 2) {
     const recent = S.jobs.filter(j => j.status !== "paid").slice(0, 6);
     return { title: recent.length ? "Open Jobs" : "", hits: recent.map(j => ({ kind: "Job", label: jobName(j), sub: [STAGE_LABEL[j.status], workText(j)].filter(Boolean).join(" · "), href: "job/" + j.id })) };
@@ -940,7 +982,7 @@ function searchResults(q) {
   return { title: "Results", hits: hits.slice(0, 12) };
 }
 function openSearch() {
-  searchKbd = false;
+  searchKbd = false; const from = ["customers", "customer"].includes(parseHash().view) ? "customers" : "";
   openModal(`<h2>Search</h2>
     <div class="field"><label class="sr" for="sq">Search jobs, customers, cars and plates</label><div class="clearable"><input id="sq" type="search" enterkeyhint="search" placeholder="Name, car, plate or VIN" autocomplete="off" autofocus data-nodirty role="combobox" aria-expanded="true" aria-controls="sqList" aria-autocomplete="list"><button class="clearx" type="button" id="sqClear" aria-label="Clear search text" hidden>${icon("xcircle")}</button></div></div>
     <div id="sqRecent"></div>
@@ -952,7 +994,7 @@ function openSearch() {
     $("sqRecent").querySelectorAll("[data-recent]").forEach(b => b.onclick = () => { $("sq").value = b.dataset.recent; draw(); $("sq").focus(); });
   };
   const draw = () => {
-    const q = val("sq"); const r = searchResults(q); searchHits = r.hits; searchOn = 0;
+    const q = val("sq"); const r = searchResults(q, from); searchHits = r.hits; searchOn = 0;
     // the first result is marked as the Enter target only with a real keyboard (never on a touch screen's first look)
     const mark = !!q && (searchKbd || !coarse);
     $("sqClear").hidden = !$("sq").value;
@@ -1166,7 +1208,7 @@ function renderJob(id) {
   // Send Estimate is already the Next Step's button; the list only offers what the Next Step doesn't
   const sendRow = isEst && nx?.act !== "cust-link" ? { label: "Send Estimate…" } : j.status === "invoiced" ? { label: "Send Invoice…" } : null;
   $("main").innerHTML = `
-    <div class="head"><p class="eyebrow">${c ? `<a href="#customer/${c.id}">${esc(c.name)}</a>` : "No customer"}</p><h1 class="title1">${esc(vehicleText(j))}</h1>${work ? `<div class="small">${esc(work)}</div>` : `<div class="small placeholder"><span>Work not described yet</span><button class="linkbtn" type="button" data-act="edit-job" data-focus="ejTitle" data-id="${j.id}">Add Work</button></div>`}
+    <div class="head"><p class="eyebrow">${c ? esc(c.name) : "No customer"}</p><h1 class="title1">${esc(vehicleText(j))}</h1>${work ? `<div class="small">${esc(work)}</div>` : `<div class="small placeholder"><span>Work not described yet</span><button class="linkbtn" type="button" data-act="edit-job" data-focus="ejTitle" data-id="${j.id}">Add Work</button></div>`}
       <div class="amountline ${+j.amount ? "" : "none"}" style="margin-top:8px"><span class="n">${amtVal}</span>${amtLabel ? `<span class="l">${amtLabel}</span>` : `<button class="linkbtn" type="button" data-act="edit-job" data-focus="ejAmt" data-id="${j.id}">Add Price</button>`}</div></div>
     ${trackHtml(j)}
     ${j.approved_at && isEst ? `<div class="notice good"><div class="ni">${icon("checkcircle")}<span>${esc(j.approved_name || "The customer")} approved the estimate on ${esc(K.fmt(new Date(j.approved_at)))}.</span></div></div>` : ""}
@@ -1195,9 +1237,9 @@ function renderJob(id) {
         </div></section>
       <section class="group" aria-labelledby="detH"><h2 class="ghead" id="detH">Details</h2>
         <div class="box"><dl class="kv">
-          ${kvRow("Customer", c ? `<a href="#customer/${c.id}">${esc(c.name)}</a>` : "None", { text: c?.name })}
+          ${kvRow("Customer", c ? `<a class="kvgo" href="#customer/${c.id}">${esc(c.name)}${icon("chev", "icon kvchev")}</a>` : "None", { text: c?.name })}
           ${j.kind === "property" ? `${kvRow("Address", esc(p.address || "—"), { long: !!p.address })}<dt>County</dt><dd>${esc(p.county || "—")}</dd>`
-          : `${kvRow(j.kind === "equipment" ? "Equipment" : "Car", esc([v.year, v.make, v.model].filter(Boolean).join(" ") || "—"), { text: [v.year, v.make, v.model].filter(Boolean).join(" ") })}<dt class="vin">${j.kind === "equipment" ? "Serial" : "VIN"}</dt><dd class="mono vin">${esc(v.vin || "—")}</dd><dt>Plate</dt><dd>${esc(v.plate || "—")}</dd>`}
+          : `${kvRow(j.kind === "equipment" ? "Equipment" : "Car", esc([v.year, v.make, v.model].filter(Boolean).join(" ") || "—"), { text: [v.year, v.make, v.model].filter(Boolean).join(" ") })}<dt class="vin">${j.kind === "equipment" ? "Serial" : "VIN"}</dt><dd class="mono vin">${esc(v.vin || "—")}</dd><dt class="vin">Plate</dt><dd class="vin">${esc(v.plate || "—")}</dd>`}
           <dt class="long">Work</dt><dd class="long">${work ? esc(work) : `<span style="color:var(--label-2)">Not described yet</span>`}${j.description ? `<div class="small">${esc(j.description)}</div>` : ""}</dd>
           ${j.insurance && (j.insurance.insurer || j.insurance.claim) ? `<dt class="long">Insurance</dt><dd class="long">${esc([j.insurance.insurer, j.insurance.claim && "Claim #" + j.insurance.claim].filter(Boolean).join(" · "))}${j.insurance.adjuster ? `<div class="small">Adjuster: ${esc([j.insurance.adjuster, j.insurance.adjuster_phone].filter(Boolean).join(" · "))}</div>` : ""}${+j.insurance.deductible ? `<div class="small">Deductible: ${money(j.insurance.deductible)}</div>` : ""}</dd>` : ""}
           ${j.completed_on ? `<dt>Work done</dt><dd>${esc(K.fmt(K.D(j.completed_on)))}</dd>` : ""}${j.invoiced_on ? `<dt>Invoiced</dt><dd>${esc(K.fmt(K.D(j.invoiced_on)))}</dd>` : ""}
@@ -1211,6 +1253,25 @@ function renderJob(id) {
 
 // ---- add a job: one simple sheet; what you type is kept as a draft until you save or discard it ----
 const WORK_CHIPS = ["Collision repair", "Paint", "Dent repair", "Bumper", "Rust repair", "Frame", "Upholstery", "Interior"];
+// common-work chips under a "Work needed" field: each is a toggle. On adds the word (never twice, any case), a
+// second tap takes it out again; the field stays free to type in, and the chips follow whatever it says
+const reEsc = x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const workHas = (text, w) => new RegExp(`(^|[^a-z])${reEsc(w)}(?![a-z])`, "i").test(text || "");
+function workToggle(text, w) {
+  text = text || "";
+  if (!workHas(text, w)) { const t = text.replace(/[\s,;]+$/, ""); return t ? t + ", " + w.toLowerCase() : w; }
+  const cap = /^[A-Z]/.test(text.trim());
+  const parts = text.split(/\s*[,;]\s*/);
+  let out;
+  if (parts.some(x => x.trim().toLowerCase() === w.toLowerCase())) out = parts.filter(x => x.trim() && x.trim().toLowerCase() !== w.toLowerCase()).join(", ");
+  else out = text.replace(new RegExp(`(\\s+(?:and|&)\\s+)?(^|[^a-z])${reEsc(w)}(?![a-z])(\\s+(?:and|&)\\s+)?`, "i"), (m, a, pre, b) => pre + (a && b ? " and " : ""))
+    .replace(/\s+([,;])/g, "$1").replace(/([,;]\s*){2,}/g, ", ").replace(/\s{2,}/g, " ").replace(/^[\s,;]+|[\s,;]+$/g, "").replace(/^(and|&)\s+|\s+(and|&)$/i, "");
+  out = out.trim();
+  return cap && out ? out[0].toUpperCase() + out.slice(1) : out;
+}
+const workChipsHtml = (forId, text) => `<div class="chips workchips" role="group" aria-label="Common work" data-chipsfor="${forId}">${WORK_CHIPS.map(w => `<button type="button" class="chipbtn" data-ajchip="${esc(w)}" data-for="${forId}" aria-pressed="${workHas(text, w)}"><span class="ck">${icon("check")}</span><span class="pl">${icon("plus")}</span>${esc(w)}</button>`).join("")}</div>`;
+function syncWorkChips(forId) { const el = $(forId); if (!el) return; document.querySelectorAll(`[data-chipsfor="${forId}"] [data-ajchip]`).forEach(b => b.setAttribute("aria-pressed", workHas(el.value, b.dataset.ajchip))); }
+document.addEventListener("input", e => { const id = e.target?.id; if (id && document.querySelector(`[data-chipsfor="${id}"]`)) syncWorkChips(id); });
 // the car is Year, Make and Model, the same three fields as Edit Job (saved as vehicle.year/make/model, as before)
 const AJ_FIELDS = ["ajName", "ajPhone", "ajYear", "ajMake", "ajModel", "ajWork", "ajAmt", "ajVin", "ajPlate", "ajEmail", "ajAddr", "ajIns", "ajClaim", "ajNotes"];
 const AJ_MORE = ["ajVin", "ajPlate", "ajEmail", "ajAddr", "ajIns", "ajClaim", "ajNotes"];
@@ -1248,24 +1309,24 @@ function newJob(preCustomerId) {
       <input id="ajName" autocomplete="off" autocapitalize="words" enterkeyhint="next" value="${pc ? esc(pc.name) : sv("ajName")}" ${pc ? "readonly hidden" : ""} placeholder="First and last name">
       <div class="sugg" id="ajSugg" hidden></div>
       <div id="ajPicked">${pc ? ajPickedHtml(pc) : ""}</div></div>
-    <div class="field" id="ajPhoneField" ${pc ? "hidden" : ""}><label for="ajPhone">Phone <span class="opt">(optional)</span></label><input id="ajPhone" type="tel" inputmode="tel" autocomplete="tel" enterkeyhint="next" value="${sv("ajPhone")}" placeholder="(913) 555-0100"></div>
+    <div class="field" id="ajPhoneField" ${pc ? "hidden" : ""}><label for="ajPhone">Phone <span class="opt">(optional)</span></label><input id="ajPhone" type="tel" inputmode="tel" autocomplete="tel" enterkeyhint="next" value="${sv("ajPhone")}" placeholder="e.g. (913) 555-0100"></div>
     <fieldset class="fgroup carfields" id="ajCarF"><legend class="grouplabel" id="ajCarL">Car</legend>
-      <div class="grid three"><div class="field"><label for="ajYear">Year <span class="opt">(optional)</span></label><input id="ajYear" inputmode="numeric" maxlength="4" autocomplete="off" enterkeyhint="next" value="${esc(dc.year)}" placeholder="2014"></div>
-        <div class="field"><label class="req" for="ajMake">Make</label><input id="ajMake" autocomplete="off" autocapitalize="words" enterkeyhint="next" aria-required="true" value="${esc(dc.make)}" placeholder="Ford"></div>
-        <div class="field"><label class="req" for="ajModel">Model</label><input id="ajModel" autocomplete="off" autocapitalize="words" enterkeyhint="next" aria-required="true" value="${esc(dc.model)}" placeholder="F-150"></div></div></fieldset>
-    <div class="field"><label for="ajWork">Work needed <span class="opt">(optional)</span></label><input id="ajWork" placeholder="Like rear bumper and paint" enterkeyhint="next" value="${sv("ajWork")}">
-      <div class="chips" role="group" aria-label="Add common work">${WORK_CHIPS.map(w => `<button type="button" class="chipbtn" data-ajchip="${esc(w)}">${icon("plus")}${esc(w)}</button>`).join("")}</div></div>
+      <div class="grid three"><div class="field"><label for="ajYear">Year <span class="opt">(optional)</span></label><input id="ajYear" inputmode="numeric" maxlength="4" autocomplete="off" enterkeyhint="next" value="${esc(dc.year)}" placeholder="e.g. 2014"></div>
+        <div class="field"><label class="req" for="ajMake">Make</label><input id="ajMake" autocomplete="off" autocapitalize="words" enterkeyhint="next" aria-required="true" value="${esc(dc.make)}" placeholder="e.g. Ford"></div>
+        <div class="field"><label class="req" for="ajModel">Model</label><input id="ajModel" autocomplete="off" autocapitalize="words" enterkeyhint="next" aria-required="true" value="${esc(dc.model)}" placeholder="e.g. F-150"></div></div></fieldset>
+    <div class="field"><label for="ajWork">Work needed <span class="opt">(optional)</span></label><input id="ajWork" placeholder="e.g. rear bumper and paint" enterkeyhint="next" value="${sv("ajWork")}">
+      ${workChipsHtml("ajWork", draft?.f?.ajWork || "")}</div>
     <div class="field"><label for="ajAmt">Price <span class="opt">(optional)</span></label>${moneyInput("ajAmt", draft?.f?.ajAmt ? parseMoney(draft.f.ajAmt) : "")}<div class="hint">Leave it blank if you don't know yet.</div></div>
     <div class="field"><span class="flabel">Photos <span class="opt">(optional)</span></span>
       <div class="hint">Photos you take are attached to this job.</div>
-      <div class="photobtns">${coarse ? `<label class="btn"><input type="file" accept="image/*" capture="environment" id="ajCam" hidden>${icon("camera")}Take Photo</label>
-        <label class="btn"><input type="file" accept="image/*" multiple id="ajPick" hidden>${icon("photo")}Choose Photos</label>`
-      : `<label class="btn"><input type="file" accept="image/*" multiple id="ajPick" hidden>${icon("photo")}Add Photos…</label><input type="file" id="ajCam" hidden>`}</div>
+      <div class="photobtns">${coarse ? `<button type="button" class="btn" data-pickfile>${icon("camera")}Take Photo</button><input type="file" accept="image/*" capture="environment" id="ajCam" hidden>
+        <button type="button" class="btn" data-pickfile>${icon("photo")}Choose Photos</button><input type="file" accept="image/*" multiple id="ajPick" hidden>`
+      : `<button type="button" class="btn" data-pickfile>${icon("photo")}Add Photos…</button><input type="file" accept="image/*" multiple id="ajPick" hidden><input type="file" id="ajCam" hidden>`}</div>
       <div class="thumbs" id="ajThumbs"></div></div>
     <details class="more" ${AJ_MORE.some(k => draft?.f?.[k]) ? "open" : ""}><summary>More Details</summary><div class="grid" style="padding-top:12px">
       <div class="field wide"><label for="ajVin">VIN <span class="opt">(optional)</span></label><input id="ajVin" autocapitalize="characters" spellcheck="false" autocomplete="off" value="${sv("ajVin")}" placeholder="17 characters, on the dash or door"></div>
       <div class="field"><label for="ajPlate">Plate <span class="opt">(optional)</span></label><input id="ajPlate" autocapitalize="characters" autocomplete="off" value="${sv("ajPlate")}"></div>
-      <div class="field"><label for="ajEmail">Customer email <span class="opt">(optional)</span></label><input id="ajEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" value="${sv("ajEmail")}" placeholder="name@example.com"></div>
+      <div class="field"><label for="ajEmail">Customer email <span class="opt">(optional)</span></label><input id="ajEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" value="${sv("ajEmail")}" placeholder="e.g. name@example.com"></div>
       <div class="field wide"><label for="ajAddr">Customer mailing address <span class="opt">(optional)</span></label><input id="ajAddr" autocomplete="street-address" value="${sv("ajAddr")}" placeholder="Street, city, state ZIP"><div class="hint">Needed only for lien letters.</div></div>
       <div class="field"><label for="ajIns">Insurance company <span class="opt">(optional)</span></label><input id="ajIns" value="${sv("ajIns")}" placeholder="If it's an insurance job"></div>
       <div class="field"><label for="ajClaim">Claim number <span class="opt">(optional)</span></label><input id="ajClaim" value="${sv("ajClaim")}"></div>
@@ -1383,9 +1444,9 @@ async function deletePhoto(p) {
 function photoBox(j, pending) {
   const ps = jobPhotos(j);
   const pick = coarse
-    ? `<div class="photobtns"><label class="btn"><input type="file" accept="image/*" capture="environment" data-addphoto="${j.id}" hidden>${icon("camera")}Take Photo</label>
-       <label class="btn"><input type="file" accept="image/*" multiple data-addphoto="${j.id}" hidden>${icon("photo")}Choose Photos</label></div>`
-    : `<div class="photobtns dropzone" data-drop="${j.id}"><label class="btn"><input type="file" accept="image/*" multiple data-addphoto="${j.id}" hidden>${icon("photo")}Add Photos…</label></div><div class="hint">Or drag photos from your computer onto this button.</div>`;
+    ? `<div class="photobtns"><button type="button" class="btn" data-pickfile>${icon("camera")}Take Photo</button><input type="file" accept="image/*" capture="environment" data-addphoto="${j.id}" hidden>
+       <button type="button" class="btn" data-pickfile>${icon("photo")}Choose Photos</button><input type="file" accept="image/*" multiple data-addphoto="${j.id}" hidden></div>`
+    : `<div class="photobtns dropzone" data-drop="${j.id}"><button type="button" class="btn" data-pickfile>${icon("photo")}Add Photos…</button><input type="file" accept="image/*" multiple data-addphoto="${j.id}" hidden></div><div class="hint">Or drag photos from your computer onto this button.</div>`;
   const up = upProgHtml();
   return `<section class="group" aria-labelledby="photoH"><h2 class="ghead" id="photoH">Photos ${ps.length ? `<span class="count">${ps.length}</span>` : ""}</h2><div class="box">
     <div class="statusline upprog" data-upprog role="status" ${up ? "" : "hidden"}>${up}</div>
@@ -1405,16 +1466,16 @@ function editJob(j, focusId) {
           <div class="pickl" id="ejCustList" role="listbox" aria-labelledby="ejCustL" style="margin-top:8px"></div><div class="empty" id="ejCustNone" hidden>No customers match. Try part of the name or the last 4 digits of the phone number.</div>
           <div><button class="linkbtn" type="button" id="ejCustKeep">Keep ${esc(cust(j.customer_id)?.name || "No customer")}</button></div></div></div>
       ${j.kind !== "property" ? `<fieldset class="fgroup carfields field wide"><legend class="grouplabel">${j.kind === "equipment" ? "Equipment" : "Car"}</legend>
-        <div class="grid three"><div class="field"><label for="ejYear">Year ${O}</label><input id="ejYear" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(v.year || "")}" placeholder="2014"></div>
-        <div class="field"><label ${carReq ? 'class="req"' : ""} for="ejMake">Make${carReq ? "" : " " + O}</label><input id="ejMake" autocapitalize="words" autocomplete="off" ${carReq ? 'aria-required="true"' : ""} value="${esc(v.make || "")}" placeholder="Ford"></div>
-        <div class="field"><label ${carReq ? 'class="req"' : ""} for="ejModel">Model${carReq ? "" : " " + O}</label><input id="ejModel" autocapitalize="words" autocomplete="off" ${carReq ? 'aria-required="true"' : ""} value="${esc(v.model || "")}" placeholder="F-150"></div></div></fieldset>
+        <div class="grid three"><div class="field"><label for="ejYear">Year ${O}</label><input id="ejYear" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(v.year || "")}" placeholder="e.g. 2014"></div>
+        <div class="field"><label ${carReq ? 'class="req"' : ""} for="ejMake">Make${carReq ? "" : " " + O}</label><input id="ejMake" autocapitalize="words" autocomplete="off" ${carReq ? 'aria-required="true"' : ""} value="${esc(v.make || "")}" placeholder="e.g. Ford"></div>
+        <div class="field"><label ${carReq ? 'class="req"' : ""} for="ejModel">Model${carReq ? "" : " " + O}</label><input id="ejModel" autocapitalize="words" autocomplete="off" ${carReq ? 'aria-required="true"' : ""} value="${esc(v.model || "")}" placeholder="e.g. F-150"></div></div></fieldset>
         <div class="field"><label for="ejPlate">Plate ${O}</label><input id="ejPlate" autocapitalize="characters" value="${esc(v.plate || "")}"></div>
         <div class="field wide"><label for="ejVin">${j.kind === "equipment" ? "Serial number" : "VIN"} ${O}</label><input id="ejVin" value="${esc(v.vin || "")}" autocapitalize="characters" spellcheck="false" autocomplete="off"></div>`
       : `<div class="field wide"><label class="req" for="ejAddr">Property address</label><input id="ejAddr" autocomplete="street-address" value="${esc(p.address || "")}"></div>
         <div class="field"><label for="ejCounty">County ${O}</label><input id="ejCounty" value="${esc(p.county || "")}"></div>
         <div class="field check"><input type="checkbox" id="ejRes" ${p.residential ? "checked" : ""}><label for="ejRes">Someone's home (residential)</label></div>`}
       <div class="grouplabel">Work</div>
-      <div class="field wide"><label for="ejTitle">Work needed ${O}</label><input id="ejTitle" placeholder="Like rear bumper and paint" value="${esc(workText(j))}"></div>
+      <div class="field wide"><label for="ejTitle">Work needed ${O}</label><input id="ejTitle" placeholder="e.g. rear bumper and paint" value="${esc(workText(j))}">${workChipsHtml("ejTitle", workText(j))}</div>
       <div class="field wide"><label for="ejDesc">Notes ${O}</label><textarea id="ejDesc" rows="2">${esc(j.description || "")}</textarea></div>
       <div class="field"><label for="ejAmt">Price ${["invoiced", "paid"].includes(j.status) ? "" : O}</label>${moneyInput("ejAmt", j.amount ?? "")}${+j.amount_paid ? `<div class="hint">${money(j.amount_paid)} has been paid, so the price can't go below that.</div>` : ""}</div>
       ${["done", "invoiced", "paid"].includes(j.status) ? `<div class="field"><label class="req" for="ejDone">Work done on</label><input id="ejDone" type="date" max="${todayISO()}" value="${esc(j.completed_on || "")}"></div>` : ""}
@@ -1831,7 +1892,7 @@ async function customerLink(j, opts = {}) {
     <div class="field"><label for="lnkText">Message <span class="opt">(you can change it)</span></label><textarea class="copybox" id="lnkText">${esc(msg)}</textarea></div>
     ${linkStatusHtml(j)}
     <div class="sendbtns">
-      <div class="preview"><a class="linkbtn" href="${esc(url)}&amp;preview=1" target="_blank" rel="noopener" data-act="link-preview" data-id="${j.id}">${icon("eye")}Preview Customer Page</a><div class="hint">Opens the page your customer sees, in a new tab. Previewing doesn't count as them opening it.</div></div>
+      <div class="preview"><a class="linkbtn" href="${esc(url)}&amp;preview=1" target="_blank" rel="noopener" data-act="link-preview" data-id="${j.id}">${icon("eye")}Preview Customer Page</a><div class="hint">Opens the page your customer sees. Previewing doesn't count as them opening it.</div></div>
       ${sendButtons({ phone: canText && c.phone, email: c.email, attr: `data-act="link-send" data-id="${j.id}"`, how: "data-how" })}</div>
     ${hadLink ? `<div class="linkoff"><button class="linkbtn destructive" type="button" data-act="link-off" data-id="${j.id}">Turn Off Link…</button><span class="hint">The link stops working. You can send a new one anytime.</span></div>` : ""}</div>`, { onClose: opts.onClose });
   growAll(); requestAnimationFrame(growAll);
@@ -1890,7 +1951,7 @@ const HELP = [
 const helpWho = () => ({ name: S.account?.help_name || "Dale Jr.", phone: S.account?.help_phone || "" });
 function renderHelp() {
   const h = helpWho(); const tel = h.phone.replace(/[^\d+]/g, "");
-  $("main").innerHTML = `<div class="pagehead"><h1 class="large">Help</h1><p class="lede">How to use Shop Portal.</p></div>
+  $("main").innerHTML = `<div class="pagehead"><h1 class="sr">Help</h1><p class="lede">How to use Shop Portal.</p></div>
     <div class="nextcard"><p class="eyebrow">Need a hand?</p><div class="title3">Call or text ${esc(h.name)}</div>
       ${tel ? `<div class="row2"><a class="btn primary big" href="tel:${esc(tel)}">${icon("phone")}Call ${esc(h.name.split(" ")[0])}</a><a class="btn big" href="sms:${esc(tel)}">${icon("message")}Text ${esc(h.name.split(" ")[0])}</a></div><div class="hint selectable">${esc(h.phone)}</div>` : `<div class="hint">${esc(h.name)} set this up and can help with anything.</div>${S.isOwner ? `<div><button class="btn" type="button" data-act="edit-help">Add Phone Number…</button></div>` : ""}`}</div>
     <section class="group"><h2 class="ghead">How Do I…</h2><div class="todo">${HELP.map(([t, d]) => `<div class="task"><div class="t"><span>${esc(t)}</span></div><div class="s">${esc(d)}</div></div>`).join("")}</div></section>
@@ -1981,13 +2042,14 @@ function renderMoney() {
     return `<button class="chipbtn agechip bucket ${key}" type="button" role="radio" aria-checked="${on}" data-bucket="${key}" ${none ? 'aria-disabled="true"' : ""} aria-label="${esc(`${label}: ${money(amt)}, ${plural(n, "invoice")}`)}"><span class="ck">${icon("check")}</span>${color ? `<span class="sw" style="background:${color}" aria-hidden="true"></span>` : ""}<span class="bl">${esc(label)} · <b class="num">${money(amt)}</b></span></button>`; };
   $("main").innerHTML = `
     <div class="pagehead"><h1 class="large">Money Owed</h1>
-      <div class="bignum">${money(total)}</div><p class="lede">${open.length ? `Owed on ${plural(open.length, "invoice")}. Oldest first.` : everInvoiced ? "Every invoice is paid." : "No invoices yet."}</p>
-      ${late.length ? `<p class="overline">${icon("exclam")}<span><b>${late.length === open.length && late.length > 1 ? `All ${late.length} are` : `${late.length} ${late.length === 1 ? "is" : "are"}`} overdue</b>: 30 or more days old, ${money(lateAmt)}. The red ${late.length} on the Money button counts these.</span></p>` : ""}</div>
+      <div class="bignum">${money(total)}</div>
+      ${total ? `<div class="agebar" role="img" aria-label="Money owed by age: ${esc(sums.filter(b => b.amt).map(b => `${b.label} ${money(b.amt)}`).join(", "))}">${sums.map(b => b.amt ? `<span style="width:${(b.amt / total * 100).toFixed(2)}%;background:${b.color}"></span>` : "").join("")}</div>` : ""}
+      <p class="lede">${open.length ? `Owed on ${plural(open.length, "invoice")}. Oldest first.` : everInvoiced ? "Every invoice is paid." : "No invoices yet."}</p></div>
     ${!S.jobs.length ? `<div class="quick"><button class="btn primary big" type="button" data-act="new-job">${icon("plus")}Add Job</button></div>`
       : payable().length ? `<div class="quick"><button class="btn primary big" type="button" data-act="pay-pick">${icon("money")}Add Payment</button></div>` : ""}
-    ${total ? `<div class="agebar" role="img" aria-label="Money owed by age: ${esc(sums.filter(b => b.amt).map(b => `${b.label} ${money(b.amt)}`).join(", "))}">${sums.map(b => b.amt ? `<span style="width:${(b.amt / total * 100).toFixed(2)}%;background:${b.color}"></span>` : "").join("")}</div>` : ""}
-    ${total ? `<div class="agefilter"><span class="flabel" id="ageL">Show invoices by age</span><div class="chips" role="radiogroup" aria-labelledby="ageL">${chip("all", "All", total, open.length, "")}${sums.map(b => chip(b.key, b.short, b.amt, b.n, b.color)).join("")}</div></div>` : ""}
-    <section class="group" aria-labelledby="owedH"><h2 class="ghead" id="owedH">${arBucket === "all" ? "Who Owes" : `${esc(curB.label)} <span class="count">${shown.length}</span>`}${arBucket !== "all" ? ` <button class="linkbtn" type="button" data-bucket="all">Show All ${open.length}</button>` : ""}</h2>
+    <section class="group owed" aria-labelledby="owedH"><h2 class="ghead" id="owedH">${arBucket === "all" ? "Who Owes" : `${esc(curB.label)} <span class="count">${shown.length}</span>`}${arBucket !== "all" ? ` <button class="linkbtn" type="button" data-bucket="all">Show All ${open.length}</button>` : ""}</h2>
+    ${late.length ? `<p class="overline">${icon("exclam")}<span><b>${late.length} overdue</b> (30+ days): ${money(lateAmt)}</span></p>` : ""}
+    ${total ? `<div class="agefilter"><span class="sr" id="ageL">Show invoices by age</span><div class="chips agescroll" role="radiogroup" aria-labelledby="ageL">${chip("all", "All", total, open.length, "")}${sums.filter(b => b.n || b.key === arBucket).map(b => chip(b.key, b.short, b.amt, b.n, b.color)).join("")}</div></div>` : ""}
     <div class="list">${shown.length ? shown.map(({ j, age, bal }) => { const c = cust(j.customer_id); const lien = openLien(j.id);
       return `<div class="row owerow" data-href="job/${j.id}"><div style="min-width:0"><a class="t jname" href="#job/${j.id}">${esc(c?.name || "No customer")}</a><div class="owe-amt num">${money(bal)}</div>
         <div class="s">${esc(vehicleText(j))} · ${plural(age, "day")}${+j.amount_paid ? ` · paid ${money(j.amount_paid)} of ${money(j.amount)}` : ""}${j.last_reminded_on ? ` · reminded ${daysSince(j.last_reminded_on) === 0 ? "today" : plural(daysSince(j.last_reminded_on), "day") + " ago"}` : ""}</div>
@@ -2004,6 +2066,7 @@ function renderMoney() {
     ${(() => { const wo = S.jobs.filter(writtenOff); if (!wo.length) return ""; const t = wo.reduce((a, j) => a + balance(j), 0);
       return `<details class="panel"><summary>Written Off · ${wo.length} · ${money(t)}</summary><div class="inner"><p class="hint" style="margin:0 0 10px">Invoices whose lien case you closed without payment. They aren't counted above. To try collecting again, open the job, open its lien case, then tap Reopen Case.</p>
         <div class="list">${wo.map(j => `<a class="row" href="#job/${j.id}"><div style="min-width:0"><span class="t">${esc(cust(j.customer_id)?.name || "No customer")}</span><div class="s">${esc(vehicleText(j))} · ${money(balance(j))} unpaid</div></div>${chev()}</a>`).join("")}</div></div></details>`; })()}`;
+  { const row = $("main").querySelector(".agescroll"), on = row && row.querySelector('[aria-checked="true"]'); if (row && on) row.scrollLeft = Math.max(0, on.offsetLeft - row.offsetLeft - 8); }
 }
 
 // ================= CUSTOMERS =================
@@ -2041,8 +2104,8 @@ function customerModal(c) {
   const O = '<span class="opt">(optional)</span>';
   openModal(`<form id="cuForm" novalidate><div style="display:grid;gap:18px"><h2>${isNew ? "New Customer" : "Edit Customer"}</h2>
     <div class="grid"><div class="field"><label class="req" for="cuName">Full name</label><input id="cuName" autocomplete="off" autocapitalize="words" value="${esc(c.name || "")}"></div>
-      <div class="field"><label for="cuPhone">Phone ${O}</label><input id="cuPhone" type="tel" inputmode="tel" autocomplete="off" value="${esc(c.phone || "")}" placeholder="(913) 555-0100"></div>
-      <div class="field"><label for="cuEmail">Email ${O}</label><input id="cuEmail" type="email" inputmode="email" autocapitalize="off" autocomplete="off" value="${esc(c.email || "")}" placeholder="name@example.com"></div>
+      <div class="field"><label for="cuPhone">Phone ${O}</label><input id="cuPhone" type="tel" inputmode="tel" autocomplete="off" value="${esc(c.phone || "")}" placeholder="e.g. (913) 555-0100"></div>
+      <div class="field"><label for="cuEmail">Email ${O}</label><input id="cuEmail" type="email" inputmode="email" autocapitalize="off" autocomplete="off" value="${esc(c.email || "")}" placeholder="e.g. name@example.com"></div>
       <div class="field wide"><label for="cuAddr">Mailing address ${O}</label><input id="cuAddr" autocomplete="off" value="${esc(c.address || "")}" placeholder="Street, city, state ZIP"><div class="hint">Used on certified lien letters.</div></div>
       <div class="field wide"><label for="cuNotes">Notes ${O}</label><textarea id="cuNotes" rows="2">${esc(c.notes || "")}</textarea></div></div>
     <div id="cuDup"></div>
@@ -2136,14 +2199,14 @@ async function startLien(j) {
   openModal(`<form id="lnForm" novalidate><div style="display:grid;gap:18px"><h2>Start Lien Case</h2><div class="mtitle-sub">${esc(jobName(j))} · ${money(balance(j))} owed</div>
     <div class="field"><span class="flabel" id="lnTrackL">Which fits?</span><div class="choices" role="radiogroup" aria-labelledby="lnTrackL">${opts.map(k => `<button type="button" class="choice" role="radio" data-track="${k}" aria-pressed="${k === track}" aria-checked="${k === track}"><b>${esc(titleCase(K.TRACKS[k].label))}</b><span>${esc(K.TRACKS[k].blurb)}</span></button>`).join("")}</div></div>
     ${j.kind === "property" ? "" : `<div class="field"><span class="flabel req" id="lnHaveL">Where is the vehicle?</span>
-      <div class="seg" role="radiogroup" aria-labelledby="lnHaveL" id="lnHave"><button type="button" role="radio" data-have="1" aria-checked="false">At the Shop</button><button type="button" role="radio" data-have="0" aria-checked="false">Given Back</button></div>
+      <div class="choices" role="radiogroup" aria-labelledby="lnHaveL" aria-required="true" id="lnHave"><button type="button" class="choice" role="radio" data-have="1" aria-pressed="false" aria-checked="false"><b>At the Shop</b><span>You still have the vehicle</span></button><button type="button" class="choice" role="radio" data-have="0" aria-pressed="false" aria-checked="false"><b>Given Back</b><span>The customer has it again</span></button></div>
       <div class="hint">This decides which Kansas steps apply.</div></div>
       <div class="field" id="lnRelF" hidden><label class="req" for="lnRel">Date you gave it back</label><input id="lnRel" type="date" max="${todayISO()}" min="${esc(j.completed_on || "")}"></div>`}
     <div class="hint">Everything known from the job and customer is filled in for you. The lien case then walks you through one step at a time.</div>
     <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
   $("modal").querySelectorAll("[data-track]").forEach(b => b.addEventListener("click", () => { track = b.dataset.track; $("modal").querySelectorAll("[data-track]").forEach(x => { x.setAttribute("aria-pressed", x === b); x.setAttribute("aria-checked", x === b); }); }));
   let have = null;
-  $("modal").querySelectorAll("[data-have]").forEach(b => b.addEventListener("click", () => { have = b.dataset.have === "1"; fieldErr("lnHave", ""); $("modal").querySelectorAll("[data-have]").forEach(x => x.setAttribute("aria-checked", x === b)); $("lnRelF").hidden = have; }));
+  $("modal").querySelectorAll("[data-have]").forEach(b => b.addEventListener("click", () => { have = b.dataset.have === "1"; fieldErr("lnHave", ""); $("modal").querySelectorAll("[data-have]").forEach(x => { x.setAttribute("aria-checked", x === b); x.setAttribute("aria-pressed", x === b); }); $("lnRelF").hidden = have; }));
   gateSave([{ id: "lnHave", ok: () => j.kind === "property" || have !== null, msg: "Pick At the Shop or Given Back." }, { id: "lnRel", ok: () => j.kind === "property" || have !== false || !!val("lnRel"), msg: "Pick the date you gave it back." }]);
   $("lnForm").addEventListener("submit", e => {
     e.preventDefault();
@@ -2170,7 +2233,7 @@ function renderLiens() {
     return `<a class="row" href="#lien/${l.id}"><div style="min-width:0"><div class="t">${esc(lienLabel(l))}</div><div class="s">${esc(K.TRACKS[l.track].label)} · ${money(c.amount)}${n && l.status === "open" ? " · Next: " + esc(n.title) : ""}</div>
       <div style="margin-top:4px;display:flex;gap:8px;flex-wrap:wrap">${l.status !== "open" ? `<span class="chip done">${icon("check")}Closed</span>` : st ? `<span class="chip ${st.cls}">${esc(st.txt)}</span><span class="small date">Due ${esc(K.fmt(n.date))}</span>` : n ? `<span class="chip up">Next step ready</span>` : `<span class="chip done">${icon("check")}All steps done</span>`}</div></div>${chev()}</a>`; };
   $("main").innerHTML = `
-    <div class="pagehead"><h1 class="large">Lien Cases</h1><p class="lede">Kansas lien paperwork, one step at a time. Start one from any job that's 30 or more days unpaid.</p></div>
+    <div class="pagehead"><h1 class="sr">Lien Cases</h1><p class="lede">Kansas lien paperwork, one step at a time. Start one from any job that's 30 or more days unpaid.</p></div>
     <section class="group"><h2 class="ghead">Open <span class="count">${open.length}</span></h2><div class="list">${open.length ? open.map(row).join("") : `<div class="empty">No open lien cases.</div>`}</div></section>
     ${closed.length ? `<details class="panel"><summary>Closed · ${closed.length}</summary><div class="inner"><div class="list">${closed.map(row).join("")}</div></div></details>` : ""}
     ${LEGAL}`;
@@ -2455,7 +2518,7 @@ function shopModal() {
   openModal(`<form id="shopForm" novalidate><div style="display:grid;gap:18px"><h2>Shop Info</h2><div class="hint">Printed on every invoice, letter and lien form.</div>
     <div class="field"><label class="req" for="stName">Business name</label><input id="stName" autocomplete="organization" value="${esc(a.name)}"></div>
     <div class="field"><label class="req" for="stAddr">Address</label><textarea id="stAddr" rows="2" autocomplete="street-address">${esc(a.address)}</textarea></div>
-    <div class="field"><label class="req" for="stPhone">Phone</label><input id="stPhone" type="tel" inputmode="tel" autocomplete="tel" value="${esc(a.phone)}" placeholder="(913) 555-0100"><div class="hint">Customers call this number. It prints on every invoice, reminder and letter.</div></div>
+    <div class="field"><label class="req" for="stPhone">Phone</label><input id="stPhone" type="tel" inputmode="tel" autocomplete="tel" value="${esc(a.phone)}" placeholder="e.g. (913) 555-0100"><div class="hint">Customers call this number. It prints on every invoice, reminder and letter.</div></div>
     <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
   gateSave([{ id: "stName", ok: () => !!val("stName"), msg: "Enter the business name." }, { id: "stAddr", ok: () => !!val("stAddr"), msg: "Enter the business address." }, { id: "stPhone", ok: () => !!val("stPhone"), msg: "Enter the shop's phone number. It prints on every invoice, reminder and letter." }]);
   $("shopForm").addEventListener("submit", async e => {
@@ -2471,7 +2534,7 @@ function helpModal() {
   const a = S.account;
   openModal(`<form id="helpForm" novalidate><div style="display:grid;gap:18px"><h2>Who to Call</h2><div class="hint">Shows a Call button on the Help screen.</div>
     <div class="field"><label for="hpName">Name</label><input id="hpName" autocomplete="off" value="${esc(a.help_name || "Dale Jr.")}"></div>
-    <div class="field"><label for="hpPhone">Phone</label><input id="hpPhone" type="tel" inputmode="tel" autocomplete="off" value="${esc(a.help_phone || "")}" placeholder="(913) 555-0100"></div>
+    <div class="field"><label for="hpPhone">Phone</label><input id="hpPhone" type="tel" inputmode="tel" autocomplete="off" value="${esc(a.help_phone || "")}" placeholder="e.g. (913) 555-0100"></div>
     <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
   $("helpForm").addEventListener("submit", async e => {
     e.preventDefault();
@@ -2481,7 +2544,7 @@ function helpModal() {
 }
 function memberModal() {
   openModal(`<form id="invForm" novalidate><div style="display:grid;gap:18px"><h2>Add Team Member</h2>
-    <div class="field"><label class="req" for="invEmail">Their email</label><input id="invEmail" type="email" inputmode="email" autocapitalize="off" autocomplete="off" placeholder="name@gmail.com"></div>
+    <div class="field"><label class="req" for="invEmail">Their email</label><input id="invEmail" type="email" inputmode="email" autocapitalize="off" autocomplete="off" placeholder="e.g. name@gmail.com"></div>
     <div class="hint">Then tell them: open daleskc.com/portal, tap Create Account, use this same email, then tap the link in the email they get.</div>
     <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
   gateSave([{ id: "invEmail", ok: () => !!val("invEmail"), msg: "Enter their full email address, like name@gmail.com." }]);
@@ -2542,11 +2605,11 @@ document.addEventListener("click", async e => {
   if (t.dataset.doc && !t.dataset.act) { currentDoc = t.dataset.doc; renderDocs(); const nb = document.querySelector(`.docbtn[data-doc="${currentDoc}"]`); if (nb) nb.focus(); return; }
   if (t.dataset.paypick) { const j = jobById(t.dataset.paypick); await closeModal(true); if (j) payModal(j, { fromPick: true }); return; }
   if (t.dataset.remsend) { const j = jobById(id); if (j) remSend(t.dataset.remsend, j, t); return; }
+  if (t.dataset.ajchip) { const el = $(t.dataset.for || "ajWork"); if (!el) return; el.value = workToggle(el.value, t.dataset.ajchip); syncWorkChips(el.id); modalDirty = true; if (el.id === "ajWork" && AJ && $("ajForm")) saveDraft(); return; }
   // add-a-job form
   if (AJ && $("ajForm")) {
     if (t.dataset.ajpick) return ajPick(t.dataset.ajpick);
     if (t.dataset.ajrm) { AJ.photos.splice(+t.dataset.ajrm, 1); ajThumbs(); return; }
-    if (t.dataset.ajchip) { const el = $("ajWork"); el.value = el.value ? el.value + ", " + t.dataset.ajchip.toLowerCase() : t.dataset.ajchip; modalDirty = true; saveDraft(); return; }
     if (t.dataset.ajstart) { AJ.start = t.dataset.ajstart; fieldErr("ajHere", ""); modalDirty = true; $("modal").querySelectorAll("[data-ajstart]").forEach(b => { b.setAttribute("aria-checked", b === t); b.setAttribute("aria-pressed", b === t); }); saveDraft(); return; }
   }
   if (t.dataset.viewphoto) { const p = S.photos.find(x => x.id === t.dataset.viewphoto); if (p) viewPhoto(p); return; }
@@ -2565,7 +2628,7 @@ document.addEventListener("click", async e => {
     case "link-off": return j && linkOff(j);
     case "link-preview": e.preventDefault(); return j && linkPreview(j, t);
     case "print-help": return printText("Shop Portal help", "DALE'S AUTO BODY · SHOP PORTAL\nHow to use it\n\n" + HELP.map(([a, b], i) => `${i + 1}. ${a.toUpperCase()}\n   ${b}`).join("\n\n") + "\n\nWebsite: daleskc.com/portal");
-    case "big-text": { const on = !document.documentElement.classList.contains("big"); setBig(on); if (!$("overlay").hidden) await closeModal(true); route(true); toast(on ? "Larger Text is on. You can turn it off in Settings." : "Larger Text is off.", null, { ok: true }); return; }
+    case "big-text": { const on = !document.documentElement.classList.contains("big"); setBig(on); if (!$("overlay").hidden) await closeModal(true); const fromToday = parseHash().view === "home"; route(!fromToday); if (fromToday) window.scrollTo(0, 0); toast(on ? "Larger Text is on. You can turn it off in Settings." : "Larger Text is off.", null, { ok: true }); return; }
     case "text-size": { setBig(t.type === "checkbox" ? t.checked : id === "big"); route(true); const sw = $("bigSw"); if (sw) sw.focus(); return; }
     case "tip-off": { tipOff = true; try { localStorage.setItem("dab.tipoff", "1"); } catch (e2) { /* private mode */ } route(true); return; }
     case "all-tasks": showAllTasks = !showAllTasks; return route(true);
@@ -2636,6 +2699,8 @@ document.addEventListener("change", e => {
   const t = e.target; if (!t.dataset || !t.dataset.addphoto || !t.files?.length) return;
   const j = jobById(t.dataset.addphoto); if (j) addPhotoToJob(j, t.files); t.value = "";
 });
+// photo buttons are real buttons (keyboard, screen reader, Voice Control); each opens the hidden file picker after it
+document.addEventListener("click", e => { const b = e.target.closest?.("[data-pickfile]"); if (!b) return; const inp = b.nextElementSibling; if (inp && inp.type === "file") inp.click(); });
 // drag photos onto the drop area (computers)
 ["dragenter", "dragover"].forEach(ev => document.addEventListener(ev, e => { const z = e.target.closest?.("[data-drop]"); if (!z) return; e.preventDefault(); z.classList.add("over"); }));
 document.addEventListener("dragleave", e => { const z = e.target.closest?.("[data-drop]"); if (z && !z.contains(e.relatedTarget)) z.classList.remove("over"); });
@@ -2694,7 +2759,7 @@ function keepTokens(root) {
     for (const m of ms) {
       if (m.index > last) frag.appendChild(document.createTextNode(tx.slice(last, m.index)));
       const sp = document.createElement("span");
-      if (m[0].includes("@")) { sp.className = "tok email"; m[0].split(/(?=[@.])/).forEach((part, i) => { if (i) sp.appendChild(document.createElement("wbr")); const ep = document.createElement("span"); ep.className = "ep"; ep.textContent = part; sp.appendChild(ep); }); }
+      if (m[0].includes("@")) { sp.className = "tok email"; m[0].split(/(?=@)/).forEach((part, i) => { if (i) sp.appendChild(document.createElement("wbr")); const ep = document.createElement("span"); ep.className = "ep"; ep.textContent = part; sp.appendChild(ep); }); }
       else { sp.className = "tok nowrap"; sp.textContent = m[0]; }
       frag.appendChild(sp); last = m.index + m[0].length;
     }
