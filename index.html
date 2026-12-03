@@ -1,174 +1,534 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Dale's Auto Body KC | Since 1975</title>
-    <meta name="description" content="Family-owned auto body and upholstery shop in Kansas City, KS. Old-school craftsmanship from Dale since 1975.">
-    <link rel="canonical" href="https://daleskc.com/">
-    <meta name="theme-color" content="#0f2740">
-    <link rel="icon" href="/favicon.ico" sizes="any">
-    <link rel="icon" href="/icon-192.png" type="image/png">
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-    <meta property="og:type" content="website">
-    <meta property="og:title" content="Dale's Auto Body · Kansas City, KS · Since 1975">
-    <meta property="og:description" content="Family-owned auto body and upholstery shop on State Avenue in Kansas City, KS since 1975.">
-    <meta property="og:url" content="https://daleskc.com/">
-    <meta property="og:image" content="https://daleskc.com/images/web/og.jpg">
-    <meta property="og:image:width" content="1200">
-    <meta property="og:image:height" content="630">
-    <meta property="og:image:alt" content="Dale's Auto Body shop on State Avenue, Kansas City, KS">
-    <meta name="twitter:card" content="summary_large_image">
-    <link rel="preload" as="font" type="font/woff2" href="fonts/bebas-neue.woff2" crossorigin>
-    <link rel="preload" as="font" type="font/woff2" href="fonts/work-sans.woff2" crossorigin>
-    <link rel="stylesheet" href="css/style.css">
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "AutoBodyShop",
-      "name": "Dale's Auto Body",
-      "url": "https://daleskc.com/",
-      "telephone": "+1-913-371-6654",
-      "email": "dalesautobody@gmail.com",
-      "foundingDate": "1975",
-      "image": "https://daleskc.com/images/web/og.jpg",
-      "address": { "@type": "PostalAddress", "streetAddress": "1310 State Avenue", "addressLocality": "Kansas City", "addressRegion": "KS", "postalCode": "66102", "addressCountry": "US" },
-      "openingHoursSpecification": [{ "@type": "OpeningHoursSpecification", "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], "opens": "10:00", "closes": "18:00" }]
-    }
-    </script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dale's Auto Body KC | Since 1975</title>
+<meta name="description" content="Family-owned auto body and upholstery shop in Kansas City, KS. Old-school craftsmanship from Dale since 1975.">
+<link rel="canonical" href="https://daleskc.com/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Dale's Auto Body · Kansas City, KS · Since 1975">
+<meta property="og:description" content="Family-owned auto body and upholstery shop on State Avenue in Kansas City, KS since 1975.">
+<meta property="og:url" content="https://daleskc.com/">
+<meta property="og:image" content="https://daleskc.com/images/web/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Dale's Auto Body shop on State Avenue, Kansas City, KS">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icon-192.png" type="image/png">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"AutoBodyShop","name":"Dale's Auto Body","url":"https://daleskc.com/","telephone":"+1-913-371-6654","email":"dalesautobody@gmail.com","foundingDate":"1975","image":"https://daleskc.com/images/web/og.jpg","address":{"@type":"PostalAddress","streetAddress":"1310 State Avenue","addressLocality":"Kansas City","addressRegion":"KS","postalCode":"66102","addressCountry":"US"},"openingHoursSpecification":[{"@type":"OpeningHoursSpecification","dayOfWeek":["Monday","Tuesday","Wednesday","Thursday","Friday"],"opens":"10:00","closes":"18:00"}]}
+</script>
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5eee2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d1c2a" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" as="font" type="font/woff2" href="fonts/bebas-neue.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="fonts/work-sans.woff2" crossorigin>
+<style>
+@font-face{font-family:'Bebas Neue';src:url('fonts/bebas-neue.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'Work Sans';src:url('fonts/work-sans.woff2') format('woff2');font-weight:100 900;font-display:swap}
+
+/* ---------- tokens: roles, not hues (DESIGN-STANDARDS 2.2) ---------- */
+:root{
+  color-scheme:light dark;
+  /* light appearance */
+  --bg:#f5eee2;            /* primary background (cream) */
+  --bg-2:#ffffff;          /* grouped content (cards) */
+  --bg-3:#efe6d6;          /* inside cards */
+  --label:#0d1c2a;         /* primary text, 15.9:1 on cream */
+  --label-2:#46505c;       /* secondary text, 7.0:1 on cream */
+  --label-3:#6b7480;       /* tertiary (hints) 4.6:1 on cream */
+  --sep:rgba(13,28,42,.14);
+  --sep-strong:rgba(13,28,42,.32);
+  --ring:#7d858f;          /* control borders, 3.4:1 on cream */
+  --eyebrow:#7a5410;       /* dark amber, 6.4:1 on cream (amber itself fails on cream) */
+  --accent:#F54503;        /* primary action fill, ink label 4.7:1 */
+  --accent-press:#ff5a1f;
+  --accent-text:#b23202;   /* accent as text, 5.9:1 on white */
+  --accent-soft:rgba(200,56,2,.10);
+  --open:#11733a; --closed:var(--label); --appt:#7a5410;
+  --on-accent:#0d1c2a; --focus:#C83802;
+  --bar:rgba(245,238,226,.86);
+  --shadow:0 1px 2px rgba(13,28,42,.06),0 8px 28px rgba(13,28,42,.08);
+  /* brand band (hero) is navy in both appearances: brand lives in the content layer */
+  --band:#0f2740; --band-label:#f5eee2; --band-label-2:#d8cabc; --band-eyebrow:#e8bf57; --band-sep:rgba(255,255,255,.16);
+
+  /* text styles (2.3.4): rem so they follow the reader's text size */
+  --t-caption:.8125rem;    /* 13 */
+  --t-footnote:.875rem;    /* 14 */
+  --t-subhead:.9375rem;    /* 15 */
+  --t-body:1.0625rem;      /* 17 */
+  --t-title3:1.25rem;      /* 20 */
+  --head:'Bebas Neue',Impact,'Arial Narrow',sans-serif;
+  --font:'Work Sans',system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  --r:20px; --max:70rem; --gut:max(16px,env(safe-area-inset-left),env(safe-area-inset-right));
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0d1c2a; --bg-2:#13283d; --bg-3:#183049;
+  --label:#f5eee2; --label-2:#d8cabc; --label-3:#a9b6c6;
+  --sep:rgba(255,255,255,.12); --sep-strong:rgba(255,255,255,.3); --ring:#7c8ea4;
+  --focus:#ff8a5b;
+  --eyebrow:#e8bf57;
+  --accent-text:#ff8a5b; --accent-soft:rgba(245,69,3,.16);
+  --open:#4cd98a; --closed:var(--label); --appt:#e8bf57;
+  --bar:rgba(13,28,42,.84);
+  --shadow:none;
+  --band:#0f2740;
+}}
+@media (prefers-contrast:more){:root{
+  --label-2:var(--label); --label-3:var(--label); --sep:var(--sep-strong); --band-label-2:var(--band-label);
+  --sep-strong:#6b7480; --ring:#46505c; --accent:#9a2b00; --accent-press:#7d2300; --on-accent:#fff; --eyebrow:#5c3f0b;
+}}
+@media (prefers-contrast:more) and (prefers-color-scheme:dark){:root{
+  --sep-strong:#a9b6c6; --ring:#d8cabc; --accent:#ff8f5c; --accent-press:#ffa477; --on-accent:#0d1c2a; --eyebrow:#f2d27f;
+}}
+
+/* Dynamic Type: on iPhone the root follows the Text Size setting */
+html{font-size:100%;-webkit-text-size-adjust:100%;scroll-padding-top:calc(60px + env(safe-area-inset-top))}
+button{font:inherit}
+@supports (font: -apple-system-body){html{font:-apple-system-body}:root{--t-body:1rem}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--label);font-family:var(--font);font-size:var(--t-body);line-height:1.5;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+img{max-width:100%;display:block}
+h1,h2,h3,p{margin:0}
+h1,h2{font-family:var(--head);font-weight:400;letter-spacing:.02em;line-height:1.02;text-wrap:balance}
+h1,h2,h3,p,a,th,td{overflow-wrap:break-word}
+h3{font-size:var(--t-title3);font-weight:600;line-height:1.25;letter-spacing:-.005em}
+a{color:var(--accent-text)}
+.wrap{width:min(var(--max),100% - 2*var(--gut));margin-inline:auto}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px;border-radius:6px}
+.band :focus-visible{outline-color:var(--band-eyebrow)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.eyebrow{color:var(--eyebrow);text-transform:uppercase;letter-spacing:.16em;font-size:var(--t-caption);font-weight:600}
+svg.i{width:1.25em;height:1.25em;flex:none}
+
+/* ---------- top bar (control layer: the only translucent surface besides the dock) ---------- */
+.bar{position:sticky;top:0;z-index:20;background:var(--bar);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid var(--sep);padding-top:env(safe-area-inset-top)}
+.bar .wrap{container-type:inline-size;display:flex;align-items:center;flex-wrap:wrap;gap:12px;min-height:60px;padding-block:6px}
+.brand{color:var(--label);text-decoration:none;line-height:1.05;margin-right:auto;min-height:44px;display:flex;flex-direction:column;justify-content:center}
+.brand:active{opacity:.6}
+.brand-name{font-family:var(--head);font-size:28px;letter-spacing:.1em;white-space:nowrap} /* the top bar stays fixed size (2.3.9) */
+.brand-sub{font-size:13px;white-space:nowrap;letter-spacing:.14em;text-transform:uppercase;font-weight:600;color:var(--label-2)}
+.links{display:flex;gap:12px}
+.links a{color:var(--label);text-decoration:none;font-weight:500;font-size:15px;padding:0 14px;min-height:44px;display:inline-flex;align-items:center;border-radius:12px}
+.links a:hover{background:var(--accent-soft)}
+.links a:active{opacity:.6}
+.callpill{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;min-width:44px;padding:0 18px;border-radius:999px;background:transparent;box-shadow:inset 0 0 0 2px var(--ring);color:var(--label);font-weight:600;font-size:15px;text-decoration:none}
+.callpill:active{opacity:.6}
+.menubtn{flex:none;display:none;width:44px;height:44px;font-size:17px;border-radius:50%;border:0;background:transparent;color:var(--label);cursor:pointer;place-items:center}
+.menubtn:active{opacity:.6}
+.menubtn[aria-expanded="true"]{background:var(--accent-soft)}
+@media (hover:hover){.menubtn:hover,.callpill:hover{background:var(--accent-soft)}.round:not(:disabled):hover{background:var(--bg-3)}}
+.menu{position:absolute;right:var(--gut);top:calc(100% + 8px);min-width:min(15rem,100vw - 2*var(--gut));max-width:calc(100vw - 2*var(--gut));background:var(--bg-2);border:1px solid var(--sep);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.18);padding:6px;display:grid}
+.menu[hidden]{display:none}
+.menu a{color:var(--label);text-decoration:none;font-size:var(--t-body);min-height:48px;display:flex;align-items:center;padding:0 14px;border-radius:10px}
+.menu a+a{border-top:1px solid var(--sep);border-top-left-radius:0;border-top-right-radius:0}
+.menu a:not(:last-child){border-bottom-left-radius:0;border-bottom-right-radius:0}
+.menu a:active{background:var(--accent-soft)}
+@media (max-width:52rem){.links{display:none}.menubtn{display:grid}}
+/* the links switch to the ••• menu whenever they no longer fit (also at larger text) */
+@container (max-width:48em){.links{display:none}.menubtn{display:grid}}
+@media (max-width:30rem){.brand-sub{display:none}.brand-name{letter-spacing:.05em}.bar .wrap{column-gap:8px}}
+@container (max-width:330px){.callpill{padding:0}.callpill .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
+
+/* ---------- buttons (2.6) ---------- */
+.btns{display:flex;flex-wrap:wrap;gap:12px}
+/* very large text on the smallest phones: drop button icons everywhere at once so labels never overflow */
+main{container:page/inline-size}
+@container page (max-width:17.5em){.btns .btn svg{display:none}.btns .btn{padding-inline:.5rem}}
+@container page (max-width:44em){.hero .grid2{grid-template-columns:minmax(0,1fr)!important;gap:2.25rem}.hero .btns{flex-direction:column;align-items:stretch;max-width:26rem}}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:3.5rem;padding:.5rem 1.75rem;border-radius:999px;font:600 var(--t-body)/1.15 var(--font);text-decoration:none;cursor:pointer;border:0;transition:background .15s ease,opacity .15s ease;text-align:center}
+.btn:active{opacity:.7}
+.nw{white-space:nowrap}
+.eb-br{display:none}
+.hero .grid2>div:first-child{container:herotext/inline-size}
+@container herotext (max-width:27em){.eb-sep{display:none}.eb-br{display:inline}}
+/* the Call/Directions pair stacks when the column can't hold both labels on one line, and stacked buttons never stretch past a comfortable width */
+@container herotext (max-width:36em){.hero .btns{flex-direction:column;align-items:stretch;max-width:26rem}}
+.btn.primary{background:var(--accent);color:var(--on-accent)}
+.btn.primary:hover{background:var(--accent-press)}
+.btn.secondary{background:transparent;color:var(--label);box-shadow:inset 0 0 0 2px var(--ring)}
+.btn.secondary:hover{background:var(--accent-soft)}
+.band .btn.secondary{color:var(--band-label);box-shadow:inset 0 0 0 2px rgba(255,255,255,.45)}
+@media (prefers-contrast:more){.band .btn.secondary{box-shadow:inset 0 0 0 2px var(--band-label)}.band .btn.primary{box-shadow:0 0 0 2px var(--band-label)}}
+.band .btn.secondary:hover{background:rgba(255,255,255,.08)}
+
+/* ---------- status in plain words (not colour alone: dot + words) ---------- */
+.status{display:inline-flex;align-items:flex-start;gap:10px;font-weight:600;font-size:var(--t-subhead);padding:10px 16px 10px 14px;border-radius:16px;border:1px solid var(--sep);background:var(--bg-2)}
+.status i{width:.625rem;height:.625rem;border-radius:50%;background:var(--label-3);flex:none;margin-top:.45em}
+.status .st-t{display:flex;flex-wrap:wrap;gap:2px 10px}
+.status.open i{background:var(--open)} .status.open b{color:var(--open)}
+.status b{font-weight:600}
+.status.closed i{background:transparent;box-shadow:inset 0 0 0 2px var(--label-2)} .status.closed b{color:var(--closed)}
+.status.appt i{background:var(--appt)} .status.appt b{color:var(--appt)}
+.status .st-t>span{color:var(--label-2);font-weight:500}
+.band .status{background:rgba(255,255,255,.06);border-color:var(--band-sep)}
+.band .status .st-t>span{color:var(--band-label-2)}
+.band .status.open b{color:#4cd98a} .band .status.open i{background:#4cd98a}
+.band .status.closed b{color:var(--band-label)} .band .status.closed i{background:transparent;box-shadow:inset 0 0 0 2px var(--band-label-2)}
+.weekhours{color:var(--band-label-2);font-size:var(--t-subhead);margin:-.9rem 0 1.5rem}
+.band .status.appt b{color:#e8bf57} .band .status.appt i{background:#e8bf57}
+
+/* ---------- hero: navy brand band ---------- */
+.band{overflow:clip;background:radial-gradient(60rem 30rem at 85% -10%,rgba(245,69,3,.16),transparent 60%),var(--band);color:var(--band-label)}
+.band .eyebrow{color:var(--band-eyebrow)}
+.hero{padding:3.5rem 0 3rem}
+.hero .grid2{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:3rem;align-items:center}
+.hero .eyebrow{margin-bottom:.9rem}
+.hero .btns .btn{flex:1 1 0;min-width:min(100%,max-content)} /* a wrapped button fills its line, so a stacked pair is always equal width */
+.hero h1{font-size:3rem}
+@media (min-width:64rem){.hero h1{font-size:4.5rem}}
+@media (min-width:90rem){.hero h1{font-size:5.25rem}}
+.hero .lede{font-size:var(--t-body);color:var(--band-label-2);max-width:34ch;margin:1rem 0 1.5rem;line-height:1.45}
+.hero .status{margin-bottom:1.5rem}
+.chips{margin-top:1.5rem;color:var(--band-label-2);font-size:var(--t-subhead)}
+.hero-photo{border-radius:28px;overflow:hidden;aspect-ratio:741/544;background:#13283d;box-shadow:0 16px 40px rgba(0,0,0,.35)}
+.hero-photo img{width:100%;height:100%;object-fit:cover}
+@media (max-width:48rem){.hero .grid2{grid-template-columns:minmax(0,1fr);gap:2.25rem}}
+@media (min-width:48.01rem) and (max-width:64rem){.hero .grid2{gap:2rem}.hero .btns{flex-direction:column;align-items:stretch}.visit .btns{max-width:26rem}}
+@media (max-height:31.25rem) and (orientation:landscape){.hero .grid2{align-items:start}.hero .grid2>div:first-child{display:flex;flex-direction:column}.hero .grid2>div:first-child>[data-hero-btns]{order:3;margin-bottom:.9rem}.hero .grid2>div:first-child>.status{order:4}.hero .grid2>div:first-child>.chips{order:5}.hero{padding:1.25rem 0 2rem}.hero .eyebrow{margin-bottom:.4rem}.hero h1{font-size:2.75rem}.hero .lede{margin:.5rem 0 .9rem}.hero .status{margin-bottom:.9rem;padding-block:6px}.weekhours{display:none}.bar .wrap{min-height:52px}section.s{padding:2rem 0}.s-head{margin-bottom:1.25rem}.dock{display:none!important}body{padding-bottom:0!important}}
+@media (max-width:37.5rem){.hero{padding:1.75rem 0 2rem}.hero .btns{flex-direction:column;align-items:stretch}.hero-photo{border-radius:20px}}
+
+/* ---------- sections ---------- */
+section.s{padding:5.5rem 0}
+section.alt{background:var(--bg-3)}
+@media (prefers-color-scheme:dark){section.alt{background:#0f2234}}
+.s-head{margin-bottom:2.5rem;max-width:45rem}
+.s-head .eyebrow{margin-bottom:.6rem}
+.s-head h2{font-size:2.375rem}
+@media (min-width:48rem){.s-head h2{font-size:3.25rem}}
+@media (min-width:80rem){.s-head h2{font-size:3.75rem}}
+.s-head p:not(.eyebrow){color:var(--label-2);font-size:var(--t-body);margin-top:.75rem;max-width:40rem}
+@media (max-width:37.5rem){section.s{padding:3.75rem 0}.s-head{margin-bottom:1.75rem}}
+
+.grid{display:grid;gap:16px}
+.g4,.g3{grid-template-columns:minmax(0,1fr)}
+/* even rows only: services 1 → 2 → 4 across, steps 1 → 3 across (never a lone card on its own row) */
+@container page (min-width:34em){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container page (min-width:62em){.g4{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@container page (min-width:46em){.g3{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.card{container-type:inline-size;background:var(--bg-2);border-radius:var(--r);padding:1.75rem;box-shadow:var(--shadow);border:1px solid var(--sep)}
+.card .ic{width:3rem;height:3rem;border-radius:12px;display:grid;place-items:center;background:var(--bg-3);color:var(--label);margin-bottom:1.1rem}
+.card .ic svg{width:1.75rem;height:1.75rem}
+.card h3{margin-bottom:.4rem}
+.card p{color:var(--label-2);line-height:1.5}
+p,h3{text-wrap:pretty}
+@container page (min-width:46em){.g3>li{container-type:normal;display:grid;grid-row:span 4;grid-template-rows:subgrid;row-gap:0;align-content:start}}
+.card .eyebrow{display:block;margin-bottom:.5rem}
+.n{width:2.5rem;height:2.5rem;border-radius:50%;background:var(--label);color:var(--bg);font-weight:600;display:grid;place-items:center;margin-bottom:1rem}
+
+/* ---------- photos ---------- */
+.strip{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scroll-padding-inline:max(var(--gut),(100vw - var(--max))/2);padding:4px max(var(--gut),(100vw - var(--max))/2) 12px;scrollbar-width:none}
+.strip::-webkit-scrollbar{display:none}
+.strip:focus-visible{outline-offset:-3px}
+.strip figure{margin:0;flex:none;scroll-snap-align:start;height:min(clamp(18rem,40vw,27.5rem),calc((100vw - 2*var(--gut)) * .75));border-radius:var(--r);overflow:hidden;background:var(--bg-2);border:1px solid var(--sep)}
+.strip img{height:100%;width:auto}
+.strip figure:last-child{scroll-snap-align:end}
+.strip-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-top:1rem}
+.strip-foot p{color:var(--label-2);font-size:var(--t-subhead)}
+.h-mouse{display:none}
+@media (hover:hover) and (pointer:fine){.h-touch{display:none}.h-mouse{display:inline}}
+.round{flex:none;width:3rem;height:3rem;border-radius:50%;border:0;background:var(--bg-2);color:var(--label);box-shadow:inset 0 0 0 2px var(--ring);display:grid;place-items:center;cursor:pointer}
+.round:active{opacity:.6}
+.round:disabled{opacity:.35;cursor:default}
+.round svg{width:1.25rem;height:1.25rem}
+.arrows{display:flex;gap:12px}
+
+/* ---------- visit ---------- */
+.visit{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media (max-width:48rem){.visit{grid-template-columns:minmax(0,1fr)}}
+@container page (max-width:52em){.visit{grid-template-columns:minmax(0,1fr)}}
+.visit .btns{max-width:26rem}
+.card .k{color:var(--eyebrow);text-transform:uppercase;letter-spacing:.16em;font-size:var(--t-caption);font-weight:700}
+.card .addr{font-size:min(1.5rem,10cqi);font-weight:600;line-height:1.3;margin:.5rem 0 .25rem;color:var(--label);letter-spacing:-.01em}
+.card .phone{font-size:var(--t-body);color:var(--label-2);margin-bottom:.9rem}
+.card .note{margin-bottom:1.5rem}
+.visit .btns{flex-direction:column;align-items:stretch}
+@media (max-width:26rem){.card{padding:1.5rem 1rem}.visit .btn,.hero .btn{padding-inline:.75rem}}
+.hours{width:100%;border-collapse:collapse;margin-top:.5rem}
+.hours th,.hours td{padding:.8rem 0;border-bottom:1px solid var(--sep);text-align:left;font-weight:400}
+.hours tr:last-child th,.hours tr:last-child td{border-bottom:0}
+.hours td{text-align:right;color:var(--label-2);white-space:nowrap}
+.hours tr.today th,.hours tr.today td{color:var(--label)}
+.hours tr.today th,.hours tr.today td{font-weight:600}
+.hours th .day{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.today-tag{margin-left:0;font-size:var(--t-caption);font-weight:600;color:var(--bg);background:var(--label);padding:2px 8px;border-radius:6px;white-space:nowrap}
+@container (max-width:14em){.hours tr{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--sep)}.hours th,.hours td{border:0;flex-basis:100%;text-align:left}.hours th{padding-bottom:0}.hours td{padding-top:.1rem}}
+.tz{color:var(--label-3);font-size:var(--t-footnote);margin-top:.75rem}
+.map{border-radius:var(--r);overflow:hidden;background:var(--bg-2);border:1px solid var(--sep);grid-column:1/-1;min-height:21rem}
+.map iframe{display:block;width:100%;height:100%;min-height:21rem;border:0}
+.mapnote{grid-column:1/-1;color:var(--label-2);font-size:var(--t-footnote);margin-top:-6px}
+
+/* ---------- footer ---------- */
+footer{padding:2.5rem 0 3rem;border-top:1px solid var(--sep);color:var(--label-2);font-size:var(--t-footnote)}
+footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between;align-items:center}
+footer a{color:var(--label-2);text-decoration:none;display:inline-flex;align-items:center;min-height:44px}
+footer a:active{opacity:.6}
+
+/* ---------- phones: Call + Directions pinned at the bottom (control layer) ---------- */
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:30;display:none;gap:12px;padding:10px var(--gut) calc(10px + env(safe-area-inset-bottom));background:var(--bar);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top:1px solid var(--sep);transform:translateY(110%);transition:transform .25s ease-out,visibility 0s linear .25s;visibility:hidden}
+.dock .btn{flex:1 1 0;min-width:0;min-height:52px;padding:4px 12px;white-space:nowrap;font-size:17px} /* bottom bar is chrome: fixed size like a tab bar (2.3.9) */
+.dock.show{transform:none;visibility:visible;transition-delay:0s}
+@media (max-width:47rem){.dock{display:flex}body{padding-bottom:calc(5rem + env(safe-area-inset-bottom))}html{scroll-padding-bottom:calc(5.5rem + env(safe-area-inset-bottom))}}
+
+@media (hover:none){.btn.primary:hover{background:var(--accent)}.btn.secondary:hover,.band .btn.secondary:hover{background:transparent}.links a:hover{background:none}.round:hover{background:var(--bg-2)}}
+@media (prefers-reduced-transparency:reduce){.bar,.dock{background:var(--bg);-webkit-backdrop-filter:none;backdrop-filter:none}}
+@media (prefers-contrast:more){.bar,.dock{background:var(--bg);-webkit-backdrop-filter:none;backdrop-filter:none}.card,.strip figure,.map{border-color:var(--sep-strong)}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.dock{transition:opacity .2s,visibility 0s linear .2s;transform:none;opacity:0}.dock.show{opacity:1}.btn{transition:none}}
+</style>
 </head>
 <body>
-    <header class="top-nav">
-        <div class="container nav-inner">
-            <div class="brand">
-                <div class="brand-text">
-                    <p class="eyebrow">Family owned since 1975</p>
-                    <p class="brand-name">DALE'S AUTO BODY</p>
-                    <p class="brand-sub">Kansas City, KS</p>
-                </div>
-            </div>
-            <nav class="nav-links" aria-label="Main navigation">
-                <a href="#about">About</a>
-                <a href="#services">Services</a>
-                <a href="#visit">Visit</a>
-                <span class="status-pill" id="navStatus">Weekdays 10a–6p</span>
-            </nav>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-phone" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.2.2 2.4.6 3.6.1.3 0 .7-.2 1l-2.3 2.2Z"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 21.5s-7-7.4-7-12.5a7 7 0 0 1 14 0c0 5.1-7 12.5-7 12.5Z"/><circle cx="12" cy="9" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m3.5 6.5 8.5 6.5 8.5-6.5"/></symbol>
+  <symbol id="i-l" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="i-r" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></symbol>
+</svg>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="#top"><span class="brand-name">DALE'S AUTO BODY</span><span class="brand-sub">Kansas City, KS · Since 1975</span></a>
+    <nav class="links" aria-label="Sections">
+      <a href="#services">Services</a>
+      <a href="#work">Our Work</a>
+      <a href="#visit">Hours &amp; Directions</a>
+    </nav>
+    <a class="callpill" href="tel:+19133716654"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg><span class="lbl">Call</span></a>
+    <button class="menubtn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu" data-menu-btn><svg class="i" aria-hidden="true"><use href="#i-more"/></svg></button>
+    <nav class="menu" id="menu" aria-label="Sections menu" hidden data-menu>
+      <a href="#services">Services</a>
+      <a href="#work">Our Work</a>
+      <a href="#visit">Hours &amp; Directions</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <section class="band hero">
+    <div class="wrap grid2">
+      <div>
+        <p class="eyebrow">1310 State Avenue, <span class="nw">Kansas City, KS</span><span class="eb-sep"> · </span><br class="eb-br"><span class="nw">Est. 1975</span></p>
+        <h1>Honest auto body care since 1975.</h1>
+        <p class="lede">Dale straightens metal, lays down clean paint, and keeps KC cars moving.</p>
+        <p class="status" data-status><i aria-hidden="true"></i><span class="st-t"><b>Open weekdays 10 AM – 6 PM</b></span></p>
+        <p class="weekhours">Mon–Fri 10 AM – 6 PM<span class="eb-sep"> · </span><br class="eb-br">Sat–Sun by appointment</p>
+        <div class="btns" data-hero-btns>
+          <a class="btn primary" href="tel:+19133716654"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg><span>Call <span class="nw">(913) 371-6654</span></span></a>
+          <a class="btn secondary" data-directions href="https://www.google.com/maps/dir/?api=1&amp;destination=1310+State+Avenue+Kansas+City+KS+66102" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-pin"/></svg>Get Directions</a>
         </div>
-    </header>
+        <p class="chips">Collision and frame, paint and polish, upholstery and interiors.</p>
+      </div>
+      <div class="hero-photo"><img src="images/web/shop.webp" width="741" height="544" alt="Dale's Auto Body shop on State Avenue" fetchpriority="high"></div>
+    </div>
+  </section>
 
-    <main>
-        <section class="hero" id="about">
-            <div class="container hero-grid">
-                <div class="hero-copy">
-                    <p class="eyebrow">1310 State Avenue, Kansas City, KS • Est. 1975</p>
-                    <h1>Honest auto body care since 1975.</h1>
-                    <p class="lede">Dale straightens metal, lays down clean paint, and keeps KC cars moving.</p>
-                    <div class="cta-row">
-                        <a class="btn solid" href="tel:+19133716654">Call (913) 371-6654</a>
-                        <a class="btn outline" href="mailto:dalesautobody@gmail.com">Email dalesautobody@gmail.com</a>
-                    </div>
-                    <div class="hero-tags">
-                        <span>Collision + frame</span>
-                        <span>Paint + polish</span>
-                        <span>Upholstery + interiors</span>
-                    </div>
-                </div>
-                <div class="hero-showcase hero-slider" role="group" aria-label="Shop photos">
-                    <button class="hero-arrow" data-hero-prev aria-label="Previous photo">‹</button>
-                    <div class="hero-photo" aria-live="polite">
-                        <img src="images/web/shop.webp" width="741" height="544" alt="Dale's Auto Body shop on State Avenue" data-hero-img fetchpriority="high">
-                    </div>
-                    <button class="hero-arrow" data-hero-next aria-label="Next photo">›</button>
-                </div>
-            </div>
-        </section>
+  <section class="s" id="services" aria-labelledby="h-services">
+    <div class="wrap">
+      <div class="s-head">
+        <p class="eyebrow">What we fix</p>
+        <h2 id="h-services">Collision, paint, and upholstery done right.</h2>
+        <p>Small shop focus with the tools to handle frame work, booth paint, and interior repair.</p>
+      </div>
+      <div class="grid g4">
+        <article class="card"><div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 17v-4l2.2-5.2A2 2 0 0 1 7 6.5h10a2 2 0 0 1 1.8 1.3L21 13v4H3ZM3.5 13h17M3 17v2.5h3.5V17M17.5 17v2.5H21V17"/><circle cx="7" cy="15" r="1" fill="currentColor"/><circle cx="17" cy="15" r="1" fill="currentColor"/></svg></div><h3>Collision &amp; frame</h3><p>Structural straightening, panel alignment, weld repair, and rust remediation that keeps you safe.</p></article>
+        <article class="card"><div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3.5 3.5h13v6h-13zM16.5 6.5h4v6.5H11v2.5M9.5 15.5h3v5h-3z"/></svg></div><h3>Paint &amp; finish</h3><p>Prep, primer, and booth work with careful color matching and clean tape lines.</p></article>
+        <article class="card"><div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M7.5 3h7a2.5 2.5 0 0 1 2.5 2.5V13H5V5.5A2.5 2.5 0 0 1 7.5 3ZM3 13h18v4H3zM5.5 17v4M18.5 17v4"/></svg></div><h3>Upholstery &amp; trim</h3><p>Seat rebuilds, headliners, carpet kits, and dash refreshes stitched clean and tight.</p></article>
+        <article class="card"><div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M6 2.5h9l4 4v15H6zM15 2.5v4h4M9 11h7M9 14.5h7M9 18h4.5"/></svg></div><h3>Insurance-friendly</h3><p>Estimates that speak insurance language without the dealership runaround.</p></article>
+      </div>
+    </div>
+  </section>
 
-        <section class="services" id="services">
-            <div class="container">
-                <div class="section-header">
-                    <p class="eyebrow">What we fix</p>
-                    <h2>Collision, paint, and upholstery done right.</h2>
-                    <p class="lede">Small shop focus with the tools to handle frame work, booth paint, and interior repair.</p>
-                </div>
-                <div class="service-grid">
-                    <article class="card">
-                        <h3>Collision & frame</h3>
-                        <p>Structural straightening, panel alignment, weld repair, and rust remediation that keeps you safe.</p>
-                    </article>
-                    <article class="card">
-                        <h3>Paint & finish</h3>
-                        <p>Prep, primer, and booth work with careful color matching and clean tapelines.</p>
-                    </article>
-                    <article class="card">
-                        <h3>Upholstery & trim</h3>
-                        <p>Seat rebuilds, headliners, carpet kits, and dash refreshes stitched clean and tight.</p>
-                    </article>
-                    <article class="card">
-                        <h3>Insurance-friendly</h3>
-                        <p>Estimates that speak insurance language without the dealership runaround.</p>
-                    </article>
-                </div>
-                <div class="trust-grid">
-                    <article class="card">
-                        <p class="eyebrow">Trusted locally</p>
-                        <h3>Owner on site</h3>
-                        <p>Dale answers the phone, looks at the car, and signs off every job.</p>
-                    </article>
-                    <article class="card">
-                        <p class="eyebrow">Quality first</p>
-                        <h3>Checked under bright light</h3>
-                        <p>Panels are inspected for straight lines and even clear before they leave.</p>
-                    </article>
-                    <article class="card">
-                        <p class="eyebrow">Straight talk</p>
-                        <h3>Clear estimates</h3>
-                        <p>Plain language on parts, paint, and timeframes.</p>
-                    </article>
-                </div>
-            </div>
-        </section>
+  <section class="s alt" aria-labelledby="h-how">
+    <div class="wrap">
+      <div class="s-head">
+        <p class="eyebrow">How it works</p>
+        <h2 id="h-how">Three simple steps.</h2>
+        <p>Here is exactly what happens when you bring your car in.</p>
+      </div>
+      <ol class="grid g3" role="list" style="list-style:none;padding:0;margin:0">
+        <li class="card"><div class="n" aria-hidden="true">1</div><span class="eyebrow">Owner on site</span><h3>Call or stop by</h3><p>Dale answers the phone. Call ahead if you're towing.</p></li>
+        <li class="card"><div class="n" aria-hidden="true">2</div><span class="eyebrow">Straight talk</span><h3>Dale looks at the car</h3><p>You get a clear estimate in plain language on parts, paint, and timeframes.</p></li>
+        <li class="card"><div class="n" aria-hidden="true">3</div><span class="eyebrow">Quality first</span><h3>Drive away right</h3><p>Panels are inspected under bright light for straight lines and an even clear coat, and Dale signs off every job.</p></li>
+      </ol>
+    </div>
+  </section>
 
-        <section class="visit" id="visit">
-            <div class="container visit-grid">
-                <div class="visit-card card">
-                    <p class="eyebrow">Come by</p>
-                    <h2><a class="addr" href="https://maps.google.com/?q=1310+State+Avenue+Kansas+City+KS+66102" target="_blank" rel="noopener">1310 State Avenue, Kansas City, KS</a></h2>
-                    <p>Pull into the lot off State Avenue and step into the bay. Call ahead if you're towing.</p>
-                    <div class="contact-list">
-                        <a href="tel:+19133716654">Call (913) 371-6654</a>
-                        <a href="mailto:dalesautobody@gmail.com">Email dalesautobody@gmail.com</a>
-                        <span>Weekdays 10a – 6p • Weekends by appointment</span>
-                    </div>
-                </div>
-                <div class="map">
-                    <iframe title="Map to Dale's Auto Body" 
-                        src="https://www.google.com/maps?q=1310+State+Avenue+Kansas+City+KS+66102&output=embed" 
-                        width="100%" 
-                        height="100%" 
-                        style="border:0;" 
-                        allowfullscreen="" 
-                        loading="lazy" 
-                        referrerpolicy="no-referrer-when-downgrade">
-                    </iframe>
-                </div>
-            </div>
-        </section>
-    </main>
+  <section class="s" id="work" aria-labelledby="h-work">
+    <div class="wrap">
+      <div class="s-head">
+        <p class="eyebrow">Our work</p>
+        <h2 id="h-work">Straight lines. Clean paint.</h2>
+      </div>
+    </div>
+    <div class="strip" data-strip tabindex="0" role="region" aria-label="Photos of our work">
+      <figure><img src="images/web/work-00020.webp" width="480" height="640" loading="lazy" alt="Custom peach paint on a motorcycle fairing and bags"></figure>
+      <figure><img src="images/web/work-00010.webp" width="640" height="480" loading="lazy" alt="Copper bagger with gold pinstripes, finished and parked outside the shop"></figure>
+      <figure><img src="images/web/work-00005.webp" width="480" height="640" loading="lazy" alt="Gloss black motorcycle bags with a purple and green custom graphic"></figure>
+      <figure><img src="images/web/work-00018.webp" width="640" height="480" loading="lazy" alt="Road Glide in custom peach paint with matching fairing and bags"></figure>
+      <figure><img src="images/web/work-00023.webp" width="640" height="480" loading="lazy" alt="Copper and gold bagger with stretched bags, side view"></figure>
+      <figure><img src="images/web/work-00025.webp" width="640" height="480" loading="lazy" alt="Bagger in candy copper with gold pinstripe flames and a two-tone seat"></figure>
+      <figure><img src="images/web/work-00029.webp" width="640" height="480" loading="lazy" alt="Maroon touring motorcycle with a tan seat and chrome trim"></figure>
+      <figure><img src="images/web/work-00033.webp" width="354" height="640" loading="lazy" alt="Candy blue rear fender with a built-in red LED light strip"></figure>
+      <figure><img src="images/web/work-00035.webp" width="640" height="480" loading="lazy" alt="Pleated black seat upholstery"></figure>
+      <figure><img src="images/web/work-00042.webp" width="640" height="480" loading="lazy" alt="Yellow bagger with black pinstripes on the lift in the shop"></figure>
+      <figure><img src="images/web/work-00051.webp" width="580" height="566" loading="lazy" alt="Red fender with a Chiefs arrowhead graphic"></figure>
+      <figure><img src="images/web/work-00055.webp" width="640" height="480" loading="lazy" alt="Black bagger with long stretched bags"></figure>
+      <figure><img src="images/web/work-00057.webp" width="640" height="480" loading="lazy" alt="Black Road Glide with stretched bags and a chrome wheel"></figure>
+      <figure><img src="images/web/work-00068.webp" width="640" height="480" loading="lazy" alt="Orange and black flamed Road Glide with a big custom front wheel"></figure>
+      <figure><img src="images/web/work-00074.webp" width="640" height="480" loading="lazy" alt="Chrome engine detail on a black touring motorcycle"></figure>
+    </div>
+    <div class="wrap strip-foot">
+      <p><span class="h-touch">Swipe sideways or use the arrows to see more photos.</span><span class="h-mouse">Use the arrows to see more photos.</span></p>
+      <div class="arrows">
+        <button class="round" type="button" data-prev aria-label="Previous Photos"><svg aria-hidden="true"><use href="#i-l"/></svg></button>
+        <button class="round" type="button" data-next aria-label="Next Photos"><svg aria-hidden="true"><use href="#i-r"/></svg></button>
+      </div>
+    </div>
+  </section>
 
-    <footer class="footer">
-        <div class="container footer-inner">
-            <div>
-                <p class="eyebrow">Thank you, Kansas City</p>
-                <p>Independent since 1975—serving neighbors who keep us busy.</p>
-                <p class="footer-login"><a href="portal/">Shop login</a></p>
-            </div>
-            <div class="footer-cta">
-                <a class="btn solid" href="tel:+19133716654">Call (913) 371-6654</a>
-                <a class="btn outline" href="mailto:dalesautobody@gmail.com">Email dalesautobody@gmail.com</a>
-            </div>
+  <section class="s alt" id="visit" aria-labelledby="h-visit">
+    <div class="wrap">
+      <div class="s-head">
+        <p class="eyebrow">Hours &amp; directions</p>
+        <h2 id="h-visit">Come by the shop.</h2>
+      </div>
+      <div class="visit">
+        <div class="card">
+          <p class="k">Address</p>
+          <p class="addr"><span class="nw">1310 State Avenue</span><br><span class="nw">Kansas City,</span> <span class="nw">KS 66102</span></p>
+          <p class="phone"><span class="nw">(913) 371-6654</span><br>dalesautobody<wbr>@gmail.com</p>
+          <p class="note">Pull into the lot off State Avenue and step into the bay. Call ahead if you're towing.</p>
+          <div class="btns" data-visit-btns>
+            <a class="btn primary" href="tel:+19133716654"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg>Call the Shop</a>
+            <a class="btn secondary" data-directions href="https://www.google.com/maps/dir/?api=1&amp;destination=1310+State+Avenue+Kansas+City+KS+66102" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-pin"/></svg>Get Directions</a>
+            <a class="btn secondary" href="mailto:dalesautobody@gmail.com"><svg class="i" aria-hidden="true"><use href="#i-mail"/></svg>Email the Shop</a>
+          </div>
         </div>
-    </footer>
+        <div class="card">
+          <p class="k">Hours</p>
+          <p class="status" data-status style="margin:.9rem 0 .4rem"><i aria-hidden="true"></i><span class="st-t"><b>Open weekdays 10 AM – 6 PM</b></span></p>
+          <table class="hours" data-hours>
+            <caption class="sr">Shop hours</caption>
+            <tr data-d="1"><th scope="row">Monday</th><td>10 AM – 6 PM</td></tr>
+            <tr data-d="2"><th scope="row">Tuesday</th><td>10 AM – 6 PM</td></tr>
+            <tr data-d="3"><th scope="row">Wednesday</th><td>10 AM – 6 PM</td></tr>
+            <tr data-d="4"><th scope="row">Thursday</th><td>10 AM – 6 PM</td></tr>
+            <tr data-d="5"><th scope="row">Friday</th><td>10 AM – 6 PM</td></tr>
+            <tr data-d="6"><th scope="row">Saturday</th><td>By appointment</td></tr>
+            <tr data-d="0"><th scope="row">Sunday</th><td>By appointment</td></tr>
+          </table>
+          <p class="tz">All times are Kansas City (Central) time.</p>
+        </div>
+        <div class="map"><iframe tabindex="-1" title="Map showing Dale's Auto Body at 1310 State Avenue" src="https://www.google.com/maps?q=1310+State+Avenue+Kansas+City+KS+66102&amp;output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe></div>
+        <p class="mapnote">Map provided by Google Maps.</p>
+      </div>
+    </div>
+  </section>
+</main>
 
-    <script src="js/script.js"></script>
+<footer>
+  <div class="wrap">
+    <p>Independent since 1975—thank you, Kansas City.</p>
+    <a href="portal/">Shop Sign In</a>
+  </div>
+</footer>
+
+<div class="dock" data-dock aria-label="Quick actions" role="region">
+  <a class="btn primary" href="tel:+19133716654"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg>Call</a>
+  <a class="btn secondary" data-directions href="https://www.google.com/maps/dir/?api=1&amp;destination=1310+State+Avenue+Kansas+City+KS+66102" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-pin"/></svg>Directions</a>
+</div>
+
+<script>
+(() => {
+  const ADDR = '1310 State Avenue, Kansas City, KS 66102';
+  // Directions open the phone's own maps app; no location prompt (privacy 2.16.5)
+  if (/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)) {
+    document.querySelectorAll('[data-directions]').forEach(a => a.href = 'https://maps.apple.com/?daddr=' + encodeURIComponent(ADDR));
+  }
+
+  // Open/closed in plain words, always Kansas City time
+  function status() {
+    const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'short', hour: 'numeric', minute: 'numeric', hour12: false }).formatToParts(new Date());
+    const g = t => p.find(x => x.type === t)?.value;
+    const d = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(g('weekday'));
+    const m = (+g('hour') % 24) * 60 + +g('minute');
+    const wk = d >= 1 && d <= 5;
+    let c, main, sub;
+    if (wk && m >= 600 && m < 1080) { c = 'open'; main = 'Open now'; sub = 'Closes at 6 PM'; }
+    else if (wk && m < 600) { c = 'closed'; main = 'Closed'; sub = 'Opens today at 10 AM'; }
+    else if (d >= 1 && d <= 4) { c = 'closed'; main = 'Closed'; sub = 'Opens tomorrow at 10 AM'; }
+    else if (d === 5) { c = 'closed'; main = 'Closed'; sub = 'Opens Monday at 10 AM'; }
+    else if (m >= 600 && m < 1080) { c = 'appt'; main = 'Weekends by appointment'; sub = 'Call to set a time'; }
+    else if (m < 600 || d === 6) { c = 'closed'; main = 'Closed'; sub = 'Weekends by appointment'; }
+    else { c = 'closed'; main = 'Closed'; sub = 'Opens Monday at 10 AM'; }
+    sub = sub.replace(/(\d+) (AM|PM)/g, '$1\u00a0$2');
+    const html = `<i aria-hidden="true"></i><span class="st-t"><b>${main}</b><span>${sub}</span></span>`;
+    document.querySelectorAll('[data-status]').forEach(el => {
+      if (el.dataset.state === html) return; // only touch the page when something changed
+      el.dataset.state = html; el.className = 'status ' + c; el.innerHTML = html;
+    });
+    document.querySelectorAll('[data-hours] tr').forEach(tr => {
+      const on = +tr.dataset.d === d, th = tr.querySelector('th');
+      tr.classList.toggle('today', on);
+      const tag = th.querySelector('.today-tag');
+      if (!th.querySelector('.day')) th.innerHTML = '<span class="day">' + th.innerHTML + '</span>';
+      const day = th.querySelector('.day');
+      if (on && !tag) day.insertAdjacentHTML('beforeend', '<span class="today-tag">Today</span>');
+      if (!on && tag) tag.remove();
+    });
+  }
+  status();
+  // re-check right on the next minute, then every minute
+  setTimeout(() => { status(); setInterval(status, 60000); }, (60 - new Date().getSeconds()) * 1000);
+
+  // Section menu on phones
+  const mb = document.querySelector('[data-menu-btn]'), menu = document.querySelector('[data-menu]');
+  const setMenu = open => { if (menu.hidden === !open) return; menu.hidden = !open; mb.setAttribute('aria-expanded', open); if (open) menu.querySelector('a').focus(); };
+  mb.addEventListener('click', e => { e.stopPropagation(); setMenu(menu.hidden); });
+  menu.addEventListener('click', e => { const a = e.target.closest('a'); if (!a) return; setMenu(false); const h = document.querySelector(a.getAttribute('href') + ' h2'); if (h) { h.tabIndex = -1; setTimeout(() => h.focus({ preventScroll: true }), 50); } });
+  document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target)) setMenu(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { setMenu(false); mb.focus(); } });
+  mb.addEventListener('focusout', e => { if (!menu.hidden && !menu.contains(e.relatedTarget)) setMenu(false); });
+  menu.addEventListener('focusout', e => { if (!menu.contains(e.relatedTarget) && e.relatedTarget !== mb) setMenu(false); });
+
+  // Photo strip: swipe, or the on-screen arrows (every gesture has a button)
+  const strip = document.querySelector('[data-strip]');
+  const prev = document.querySelector('[data-prev]'), next = document.querySelector('[data-next]');
+  const smooth = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  const figs = [...strip.children];
+  const go = dir => {
+    const pad = figs[0].offsetLeft, at = strip.scrollLeft;
+    const offs = figs.map(f => f.offsetLeft - pad);
+    const max0 = strip.scrollWidth - strip.clientWidth, near = strip.clientWidth / 3;
+    let target = dir > 0 ? offs.find(o => o > at + 4) : [...offs].reverse().find(o => o < at - 4);
+    if (dir > 0 && target !== undefined && max0 - target < near) target = max0; // fold a tiny last step into this one
+    if (dir < 0 && at >= max0 - 4 && target !== undefined && at - target < near) target = [...offs].reverse().find(o => o < target - 4) ?? 0;
+    const max = strip.scrollWidth - strip.clientWidth;
+    const to = target === undefined || target > max ? (dir > 0 ? max : 0) : target;
+    strip.scrollTo({ left: to, behavior: smooth });
+  };
+  prev.addEventListener('click', () => go(-1));
+  next.addEventListener('click', () => go(1));
+  const last = strip.lastElementChild;
+  const ends = () => {
+    const a = document.activeElement;
+    prev.disabled = strip.scrollLeft < 8; next.disabled = strip.scrollLeft >= strip.scrollWidth - strip.clientWidth - 4;
+    if (a === next && next.disabled) prev.focus(); else if (a === prev && prev.disabled) next.focus(); // keep keyboard focus visible
+  };
+  strip.addEventListener('scroll', ends, { passive: true }); addEventListener('resize', ends); ends();
+  strip.addEventListener('keydown', e => { if (e.key === 'Home') { e.preventDefault(); strip.scrollTo({ left: 0, behavior: smooth }); } if (e.key === 'End') { e.preventDefault(); strip.scrollTo({ left: strip.scrollWidth, behavior: smooth }); } if (e.key === 'ArrowRight') { e.preventDefault(); next.click(); } if (e.key === 'ArrowLeft') { e.preventDefault(); prev.click(); } });
+
+  // Phones: Call + Directions stay reachable once the top buttons scroll away
+  const dock = document.querySelector('[data-dock]');
+  let heroGone = false, visitShown = false;
+  const upd = () => dock.classList.toggle('show', heroGone && !visitShown);
+  new IntersectionObserver(([e]) => { heroGone = !e.isIntersecting; upd(); }).observe(document.querySelector('[data-hero-btns]'));
+  new IntersectionObserver(([e]) => { visitShown = e.isIntersecting; upd(); }).observe(document.querySelector('[data-visit-btns]'));
+})();
+</script>
 </body>
 </html>
