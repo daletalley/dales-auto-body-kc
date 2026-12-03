@@ -99,13 +99,15 @@ svg.i{width:1.25em;height:1.25em;flex:none}
 .brand-name{font-family:var(--head);font-size:28px;letter-spacing:.1em;white-space:nowrap} /* the top bar stays fixed size (2.3.9) */
 .brand-sub{font-size:13px;white-space:nowrap;letter-spacing:.14em;text-transform:uppercase;font-weight:600;color:var(--label-2)}
 .links{display:flex;gap:12px}
-.links a{color:var(--label);text-decoration:none;font-weight:500;font-size:var(--t-subhead);padding:0 14px;min-height:44px;display:inline-flex;align-items:center;border-radius:12px}
+.links a{color:var(--label);text-decoration:none;font-weight:500;font-size:15px;padding:0 14px;min-height:44px;display:inline-flex;align-items:center;border-radius:12px}
 .links a:hover{background:var(--accent-soft)}
 .links a:active{opacity:.6}
 .callpill{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;min-width:44px;padding:0 18px;border-radius:999px;background:transparent;box-shadow:inset 0 0 0 2px var(--ring);color:var(--label);font-weight:600;font-size:15px;text-decoration:none}
 .callpill:active{opacity:.6}
 .menubtn{flex:none;display:none;width:44px;height:44px;font-size:17px;border-radius:50%;border:0;background:transparent;color:var(--label);cursor:pointer;place-items:center}
 .menubtn:active{opacity:.6}
+.menubtn[aria-expanded="true"]{background:var(--accent-soft)}
+@media (hover:hover){.menubtn:hover,.callpill:hover{background:var(--accent-soft)}.round:not(:disabled):hover{background:var(--bg-3)}}
 .menu{position:absolute;right:var(--gut);top:calc(100% + 8px);min-width:min(15rem,100vw - 2*var(--gut));max-width:calc(100vw - 2*var(--gut));background:var(--bg-2);border:1px solid var(--sep);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.18);padding:6px;display:grid}
 .menu[hidden]{display:none}
 .menu a{color:var(--label);text-decoration:none;font-size:var(--t-body);min-height:48px;display:flex;align-items:center;padding:0 14px;border-radius:10px}
@@ -159,7 +161,7 @@ main{container:page/inline-size}
 .hero{padding:3.5rem 0 3rem}
 .hero .grid2{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:3rem;align-items:center}
 .hero .eyebrow{margin-bottom:.9rem}
-.hero .btns .btn{flex:1 1 auto} /* a wrapped button fills its line, so a stacked pair is always equal width */
+.hero .btns .btn{flex:1 1 0;min-width:max-content} /* a wrapped button fills its line, so a stacked pair is always equal width */
 .hero h1{font-size:3rem}
 @media (min-width:64rem){.hero h1{font-size:4.5rem}}
 @media (min-width:90rem){.hero h1{font-size:5.25rem}}
@@ -221,6 +223,7 @@ p,h3{text-wrap:pretty}
 /* ---------- visit ---------- */
 .visit{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
 @media (max-width:48rem){.visit{grid-template-columns:minmax(0,1fr)}}
+@media (min-width:37.5rem) and (max-width:48rem){.visit .btns{max-width:26rem}}
 .card .k{color:var(--eyebrow);text-transform:uppercase;letter-spacing:.16em;font-size:var(--t-caption);font-weight:700}
 .card .addr{font-size:1.5rem;font-weight:600;line-height:1.3;margin:.5rem 0 .25rem;color:var(--label);letter-spacing:-.01em}
 .card .phone{font-size:var(--t-body);color:var(--label-2);margin-bottom:.9rem}
