@@ -154,12 +154,10 @@ h1, h2, h3 { overflow-wrap: anywhere; }
 .btn.block { width: 100%; }
 .btn.destructive { color: var(--red); }
 .btn.plain { background: transparent; color: var(--link); padding-inline: 8px; }
-/* tinted: the preferred action inside a card (Call Angela in a Needs You card): rust tint with a hairline border,
-   so the screen keeps one filled primary. bordered: a plain secondary verb (Fill In Full Amount) */
+/* tinted: the one rust secondary style, app-wide (Call Angela in a Needs You card, Fill In Full Amount): rust tint
+   with a hairline border, so the screen keeps one filled primary */
 .btn.tinted { background: var(--accent-soft); color: var(--link-strong); box-shadow: inset 0 0 0 1px var(--link); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--link) 45%, transparent); }
 .btn.tinted:active { background: var(--fill-2); }
-.btn.bordered { background: transparent; color: var(--link); box-shadow: inset 0 0 0 1px var(--border); }
-.btn.bordered:active { background: var(--fill); }
 .btn.plain:active { opacity: .55; background: transparent; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .45; cursor: default; filter: none; }
 /* an unavailable primary (like a sheet's Save before the form is filled) looks iOS-disabled: grey, not pale rust */
@@ -242,6 +240,11 @@ input[type=search]::-webkit-search-cancel-button, input[type=search]::-webkit-se
 .clearx { position: absolute; right: 1px; top: 50%; transform: translateY(-50%); width: 2.75rem; height: 2.75rem; border: 0; background: none; color: var(--label-3); cursor: pointer; display: grid; place-items: center; border-radius: 999px; }
 .clearx svg { width: 1.2rem; height: 1.2rem; }
 .clearable input[hidden] ~ .clearx, .clearable input[readonly] ~ .clearx { display: none; }
+/* a search field inside a sheet looks like the search bar that opened it: filled, no border, magnifier in front */
+.searchbox .sglyph { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 1.2rem; height: 1.2rem; color: var(--label-2); pointer-events: none; }
+.clearable.searchbox > input { border-color: transparent; background: var(--fill-2); border-radius: var(--r-sm); padding-left: calc(12px + 1.2rem + 8px); }
+.clearable.searchbox > input::placeholder { color: var(--label-2); }
+@media (prefers-contrast: more) { .clearable.searchbox > input { border-color: var(--border); } }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: 16px; }
 /* the car: Year, Make, Model (the same three fields in New Job and Edit Job); side by side when they fit, else stacked */
 .carfields { container-type: inline-size; }
@@ -408,10 +411,13 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 .navbar .btn.plain { font-size: min(var(--t-body), 19px); }
 .backbtn { margin-inline-start: -4px; color: var(--link); }
 .backbtn svg { width: 1.75rem; height: 1.75rem; }
+:root { --pg-max: 1100px; --pg-pad: max(16px, var(--safe-l)); }
 .page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; padding: 8px max(16px, var(--safe-r)) calc(var(--tab-h) + var(--safe-b) + var(--toast-h) + 40px) max(16px, var(--safe-l)); max-width: 1100px; margin: 0 auto; min-width: 0; }
 .tabbar { position: fixed; z-index: 21; left: 0; right: 0; bottom: 0; min-height: calc(var(--tab-h) + var(--safe-b)); padding: 0 var(--safe-r) var(--safe-b) var(--safe-l); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: var(--bar); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); border-top: 1px solid var(--sep); }
 .tabbar a { display: grid; place-items: center; align-content: center; gap: 2px; min-height: var(--tab-h); color: var(--label-2); text-decoration: none; font-size: var(--t-caption2); font-weight: 500; padding: 4px 1px; min-width: 0; }
 .tabbar a:active { opacity: .6; }
+/* the keyboard focus ring sits inside the item, so the bar's bottom edge never clips it */
+.tabbar a:focus-visible { outline: 3px solid var(--focus); outline-offset: -5px; border-radius: 12px; }
 .tabbar svg { width: 1.6rem; height: 1.6rem; }
 /* tab labels are chrome: they stay compact as text grows (HIG Typography), so 'Customers' never truncates */
 .tabbar a { font-size: max(11px, min(var(--t-caption2), 12px)); letter-spacing: -.01em; }
@@ -447,6 +453,7 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
   .side nav a[aria-current="page"] svg { color: var(--accent-text); }
   .side .badge { position: static; margin-inline-start: auto; min-width: 1.4rem; height: 1.4rem; border-radius: 999px; background: #D70015; color: #fff; font-size: var(--t-footnote); font-weight: 700; display: grid; place-items: center; padding: 0 6px; }
   .side .sidefoot { margin-top: auto; padding: 8px 12px 0; font-size: var(--t-footnote); color: var(--label-2); overflow-wrap: anywhere; }
+  :root { --pg-max: 1240px; --pg-pad: 40px; }
   .page { padding: 16px 40px calc(56px + var(--toast-h)); max-width: 1240px; }
   .statusline { padding-inline: 40px; max-width: 1240px; }
   .nb-title { max-width: 40vw; }
@@ -455,8 +462,8 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
   .navbar.istop { margin-bottom: calc(-1 * (var(--nav-h) + var(--safe-t))); }
   .navbar.istop:not(.scrolled) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; pointer-events: none; }
 }
-@media (min-width: 1440px) { :root { --side-w: 280px; } .page { padding: 16px 56px calc(64px + var(--toast-h)); max-width: 1400px; } }
-@media (min-width: 2000px) { :root { --side-w: 18rem; } .page { max-width: 100rem; } }
+@media (min-width: 1440px) { :root { --side-w: 280px; --pg-max: 1400px; --pg-pad: 56px; } .page { padding: 16px 56px calc(64px + var(--toast-h)); max-width: 1400px; } }
+@media (min-width: 2000px) { :root { --side-w: 18rem; --pg-max: 100rem; } .page { max-width: 100rem; } }
 .searchbtn { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 2.75rem; padding: 0 12px; border-radius: var(--r-sm); border: 0; background: var(--fill); color: var(--label-2); font-size: var(--t-body); cursor: pointer; text-align: start; margin-bottom: 8px; }
 .searchbtn svg { width: 1.2rem; height: 1.2rem; }
 /* search field under a large title (Jobs, Customers): opens the one search, ready to type */
@@ -492,12 +499,15 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 /* iPad portrait and the narrow computer window: At a Glance needs room for "Owed to You" and a six-figure amount on one line */
 @media (min-width: 760px) and (max-width: 1239.98px) { .today { grid-template-columns: minmax(0, 1fr) minmax(max(320px, 19rem), .8fr); } }
 @media (min-width: 1240px) { .today { grid-template-columns: minmax(0, 1.7fr) minmax(18rem, 1fr); } }
-/* single-column screens keep a readable width on iPad and computers instead of stretching edge to edge */
-@media (min-width: 760px) { .page[data-view="customers"], .page[data-view="customer"], .page[data-view="help"], .page[data-view="liens"] { max-width: calc(44rem + 2 * max(16px, var(--safe-r))); } }
-@media (min-width: 1024px) { .page[data-view="customers"], .page[data-view="customer"], .page[data-view="help"], .page[data-view="liens"] { max-width: calc(44rem + 80px); } }
-/* the bar's Back and Edit sit over the column's edges, not at the window's edges (the back chevron's padding hangs outside) */
-@media (min-width: 760px) { .navbar:is([data-view="customers"], [data-view="customer"], [data-view="help"], [data-view="liens"]) { padding-inline: max(8px, calc((100% - 44rem) / 2 - 8px)); } }
-@media (min-width: 1440px) { .navbar:is([data-view="customers"], [data-view="customer"], [data-view="help"], [data-view="liens"]) { padding-inline: max(8px, calc((100% - 44rem) / 2 + 8px)); } }
+/* single-column screens keep a readable width on iPad and computers instead of stretching edge to edge. The column
+   starts at the same leading edge as every other screen (it isn't centred), so switching tabs never moves the content
+   sideways; only its trailing edge comes in. */
+@media (min-width: 760px) { .page:is([data-view="customers"], [data-view="customer"], [data-view="help"], [data-view="liens"]) { grid-template-columns: minmax(0, 44rem); } }
+/* the bar's Back and Edit sit over the column's edges, not at the window's edges (the back chevron's padding hangs
+   outside). --pg-max and --pg-pad are the page's own max-width and side padding at each size. */
+@media (min-width: 760px) { .navbar:is([data-view="customers"], [data-view="customer"], [data-view="help"], [data-view="liens"]) {
+  --pg-edge: calc(max(0px, (100% - var(--pg-max)) / 2) + var(--pg-pad));
+  padding-inline: max(8px, var(--safe-l), calc(var(--pg-edge) - 8px)) max(8px, var(--safe-r), calc(100% - var(--pg-edge) - min(44rem, min(100%, var(--pg-max)) - 2 * var(--pg-pad)) - 8px)); } }
 .todo { display: grid; gap: 12px; }
 /* At a Glance: label and value share a line when they fit; when they don't, the label wraps and the value moves
    under it (on the trailing edge). Nothing is ever cut off. */
@@ -587,6 +597,20 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 .trackwrap.compact .trackcap { display: grid; min-width: 0; font-size: var(--t-subhead); line-height: 1.25; }
 .trackwrap.compact .trackcap b { color: var(--label); }
 .trackwrap.compact .trackcap span { color: var(--label-2); }
+/* short landscape screen: the price and the compact tracker sit beside the job's name, car and work (a second
+   column) instead of under them, so the Next Step card starts higher */
+@media (max-height: 520px) and (orientation: landscape) {
+  .page:has(> .trackwrap.compact) { grid-template-columns: minmax(0, 1fr) minmax(0, 21rem); column-gap: 24px; row-gap: 2px; }
+  .page:has(> .trackwrap.compact) > * { grid-column: 1 / -1; margin-top: 8px; }
+  .page:has(> .trackwrap.compact) > .nextcard { padding-top: 12px; }
+  .page:has(> .trackwrap.compact) > .head { display: contents; }
+  .page:has(> .trackwrap.compact) > .head > * { grid-column: 1; }
+  .page:has(> .trackwrap.compact) > .head > .eyebrow { grid-row: 1; }
+  .page:has(> .trackwrap.compact) > .head > .title1 { grid-row: 2; }
+  .page:has(> .trackwrap.compact) > .head > .small { grid-row: 3; }
+  .page:has(> .trackwrap.compact) > .head > .amountline { grid-column: 2; grid-row: 1 / span 2; align-self: end; margin-top: 0 !important; }
+  .page:has(> .trackwrap.compact) > .trackwrap { grid-column: 2; grid-row: 3; margin-top: 0; align-self: center; }
+}
 .nextcard .approvedline { margin: 0; display: flex; gap: 8px; align-items: flex-start; color: var(--label); font-weight: 600; font-size: var(--t-callout); }
 .nextcard .approvedline > svg { width: 1.2rem; height: 1.2rem; flex: none; margin-top: .1em; color: var(--green); }
 .nextcard { background: var(--bg-2); border-radius: var(--r-xl); padding: 18px; display: grid; gap: 12px; }

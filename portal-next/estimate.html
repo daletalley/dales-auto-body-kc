@@ -196,8 +196,8 @@ a { color: var(--link); }
     $("notesRow").hidden = !j.description; $("notes").textContent = j.description || "";
     $("payHow").hidden = j.status !== "invoiced";
     // one voice: the shop speaks as "we". Hours and a contact name come from the server when it sends them.
-    const hours = s.hours || DEFAULT_HOURS;
-    $("payHow").textContent = `Pay in person with cash, card or check, ${hours}, or call us to pay by card.`;
+    // (the shop's hours show once, under Questions?)
+    $("payHow").textContent = "Pay in person at the shop with cash, card or check, or call us to pay by card.";
     // the same document number the shop prints, when the page is given one
     $("noRow").hidden = !j.no; $("noK").textContent = (isEst ? "Estimate" : j.status === "paid" ? "Receipt" : "Invoice") + " No."; $("noV").textContent = j.no || "";
     const dRow = isEst ? j.created_at : j.status === "paid" ? j.paid_on : j.invoiced_on;

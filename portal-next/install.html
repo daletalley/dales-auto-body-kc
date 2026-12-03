@@ -54,9 +54,9 @@ ol li::before { content: counter(s); width: 2.375rem; height: 2.375rem; border-r
 .ico svg { width: 1.25rem; height: 1.25rem; }
 svg.dn { width: 1.15em; height: 1.15em; flex: none; }
 .arrow { display: inline-flex; align-items: center; gap: 6px; }
-.note { font-size: .9375rem; color: var(--muted); }
+.note { font-size: 1.0625rem; color: var(--muted); }
 .good { background: var(--good-bg); border-color: var(--good-line); }
-.arrow { border: 0; font-family: inherit; cursor: pointer; position: fixed; bottom: max(10px, env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); font-size: .9375rem; font-weight: 700; color: var(--on-pill); background: var(--pill); padding: 8px 16px; border-radius: 999px; box-shadow: var(--pill-shadow); white-space: nowrap; animation: bob 1.2s ease-in-out 3; }
+.arrow { border: 0; font-family: inherit; cursor: pointer; position: fixed; bottom: max(10px, env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); font-size: 1.0625rem; font-weight: 700; color: var(--on-pill); background: var(--pill); padding: 8px 16px; border-radius: 999px; box-shadow: var(--pill-shadow); white-space: nowrap; animation: bob 1.2s ease-in-out 3; }
 @keyframes bob { 50% { transform: translate(-50%, 8px); } }
 @media (prefers-reduced-motion: reduce) { .arrow { animation: none; } }
 </style>
@@ -105,7 +105,7 @@ svg.dn { width: 1.15em; height: 1.15em; flex: none; }
   </div>
 
   <a class="btn line" href="./">Skip and Open Shop Portal</a>
-  <div class="note">Free. No app store needed. It works even when the internet is spotty, and it updates by itself.</div>
+  <div class="note">Free. No app store needed. It works even with a weak internet connection, and it updates by itself.</div>
 </main>
 <button class="arrow" id="arrow" type="button" hidden aria-label="Hint: the Share button is at the bottom of the screen. Tap to hide this hint."><span>Share button is down here</span><svg class="dn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v15M6 13l6 6 6-6"/></svg></button>
 <script>
