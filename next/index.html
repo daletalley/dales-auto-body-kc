@@ -243,7 +243,7 @@ p,h3{text-wrap:pretty}
 @container page (max-width:52em){.visit{grid-template-columns:minmax(0,1fr)}}
 .visit .btns{max-width:26rem}
 .card .k{color:var(--eyebrow);text-transform:uppercase;letter-spacing:.16em;font-size:var(--t-caption);font-weight:700}
-.card .addr{font-size:1.5rem;font-weight:600;line-height:1.3;margin:.5rem 0 .25rem;color:var(--label);letter-spacing:-.01em}
+.card .addr{font-size:min(1.5rem,10cqi);font-weight:600;line-height:1.3;margin:.5rem 0 .25rem;color:var(--label);letter-spacing:-.01em}
 .card .phone{font-size:var(--t-body);color:var(--label-2);margin-bottom:.9rem}
 .card .note{margin-bottom:1.5rem}
 .visit .btns{flex-direction:column;align-items:stretch}
@@ -400,7 +400,7 @@ footer a:active{opacity:.6}
       <div class="visit">
         <div class="card">
           <p class="k">Address</p>
-          <p class="addr">1310 State Avenue<br>Kansas City, <span class="nw">KS 66102</span></p>
+          <p class="addr"><span class="nw">1310 State Avenue</span><br><span class="nw">Kansas City,</span> <span class="nw">KS 66102</span></p>
           <p class="phone"><span class="nw">(913) 371-6654</span><br>dalesautobody<wbr>@gmail.com</p>
           <p class="note">Pull into the lot off State Avenue and step into the bay. Call ahead if you're towing.</p>
           <div class="btns" data-visit-btns>
