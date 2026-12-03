@@ -135,7 +135,8 @@ svg.icon { width: 1.25em; height: 1.25em; flex: none; }
 .secondary-text, .hint, .small { color: var(--label-2); font-size: var(--t-callout); line-height: 1.45; }
 .num, .date { font-variant-numeric: tabular-nums; }
 .nowrap { white-space: nowrap; }
-/* an email stays whole when it fits on a line; when it can't, it breaks only before "@" (a part wider than the line still wraps) */
+/* an email stays whole when it fits on a line; when it can't, it breaks only before "@" or after a dot, never inside a
+   name or domain label (a single label wider than the whole line still wraps) */
 .tok.email { white-space: normal; display: inline-block; max-width: 100%; overflow-wrap: break-word; word-break: normal; }
 .tok.email .ep { display: inline-block; max-width: 100%; }
 h1, h2, h3, .title1, .title2, .title3, .headline { text-wrap: balance; }
@@ -246,7 +247,7 @@ input[type=search]::-webkit-search-cancel-button, input[type=search]::-webkit-se
 .carfields { container-type: inline-size; }
 .grid.three { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .grid.three > .field:first-child > input, .grid.three > .field:first-child > .clearable { max-width: 9rem; }
-@container (min-width: 27rem) { .grid.three { grid-template-columns: 8rem minmax(0, 1fr) minmax(0, 1.3fr); } .grid.three > .field:first-child > input, .grid.three > .field:first-child > .clearable { max-width: none; } }
+@container (min-width: 27rem) { .grid.three { grid-template-columns: 9rem minmax(0, 1fr) minmax(0, 1.3fr); } .grid.three > .field:first-child > input, .grid.three > .field:first-child > .clearable { max-width: none; } }
 .grouplabel { grid-column: 1 / -1; font-size: var(--t-headline); font-weight: 600; color: var(--label); border-top: 1px solid var(--sep); padding-top: 16px; margin-top: 4px; }
 /* a group of fields under its own heading (the car: Year, Make, Model): a fieldset whose legend looks like .grouplabel */
 fieldset.fgroup { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 12px; }
@@ -488,6 +489,8 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 .today { display: grid; gap: 24px; }
 /* iPad portrait and up: the to-do list on the left, At a Glance and tips on the right */
 @media (min-width: 760px) { .today { grid-template-columns: minmax(0, 1.6fr) minmax(16rem, 1fr); align-items: start; } }
+/* iPad portrait and the narrow computer window: At a Glance needs room for "Owed to You" and a six-figure amount on one line */
+@media (min-width: 760px) and (max-width: 1239.98px) { .today { grid-template-columns: minmax(0, 1fr) minmax(max(320px, 19rem), .8fr); } }
 @media (min-width: 1240px) { .today { grid-template-columns: minmax(0, 1.7fr) minmax(18rem, 1fr); } }
 /* single-column screens keep a readable width on iPad and computers instead of stretching edge to edge */
 @media (min-width: 760px) { .page[data-view="customers"], .page[data-view="customer"], .page[data-view="help"], .page[data-view="liens"] { max-width: calc(44rem + 2 * max(16px, var(--safe-r))); } }
@@ -507,6 +510,17 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 .task .t svg { width: 1.2rem; height: 1.2rem; flex: none; margin-top: .1em; }
 .task .t svg { color: var(--label-2); } .task.urgent .t svg { color: var(--red); } .task.soon .t svg { color: var(--warn); } .task.good .t svg { color: var(--green); }
 .task .s { color: var(--label-2); font-size: var(--t-callout); }
+/* every card opens its job (or lien case) the same way: the title row is the link, with a chevron at its end, and the
+   whole card is the tap area (a stretched link); the card's buttons sit above it */
+.task.linked { position: relative; cursor: pointer; }
+.task.linked:active { background: var(--bg-3); }
+.task a.tlink { color: var(--label); text-decoration: none; padding-block: .7rem; margin-block: -.7rem; } /* a 44pt-tall target without extra space */
+.task a.tlink .tt { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.task a.tlink > .chev { align-self: center; flex: none; }
+.task a.tlink::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-lg); }
+.task.linked .acts, .task.linked .acts > * { position: relative; z-index: 1; }
+.task a.tlink:focus-visible { outline: none; }
+.task.linked:has(a.tlink:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
 .task .acts { display: flex; gap: 12px; flex-wrap: wrap; }
 .task .acts .btn { flex: 1 1 9rem; }
 @media (min-width: 760px) { .task .acts .btn { flex: 0 1 auto; } }
@@ -560,6 +574,21 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
   .track li { grid-template-columns: 1.65rem minmax(0, 1fr); justify-items: start; align-items: center; text-align: start; column-gap: 12px; padding: 4px 0; font-size: var(--t-subhead); }
   .track li::before { top: -50%; bottom: 50%; left: calc(.825rem - 1.5px); right: auto; width: 3px; height: auto; }
 }
+/* compact tracker (set by app.js when the stacked list would push the next action off the first screen): the five
+   circles in a short row, and the current stage's name and "Step 2 of 5" beside them. The names stay for VoiceOver. */
+.trackcap { display: none; margin: 0; }
+/* the same tight screen: a little less space between the blocks above the next action */
+.page:has(> .trackwrap.compact) { gap: 16px; } .page:has(> .trackwrap.compact) > .nextcard { gap: 8px; padding-top: 14px; }
+.trackwrap.compact { display: flex; align-items: center; gap: 4px 14px; flex-wrap: wrap; }
+.trackwrap.compact .track { grid-template-columns: repeat(5, 2.1rem); flex: none; }
+.trackwrap.compact .track li { grid-template-columns: none; justify-items: center; padding: 0; font-size: 1em; }
+.trackwrap.compact .track li::before { top: .8rem; bottom: auto; left: -50%; right: 50%; width: auto; height: 3px; }
+.trackwrap.compact .track .tl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.trackwrap.compact .trackcap { display: grid; min-width: 0; font-size: var(--t-subhead); line-height: 1.25; }
+.trackwrap.compact .trackcap b { color: var(--label); }
+.trackwrap.compact .trackcap span { color: var(--label-2); }
+.nextcard .approvedline { margin: 0; display: flex; gap: 8px; align-items: flex-start; color: var(--label); font-weight: 600; font-size: var(--t-callout); }
+.nextcard .approvedline > svg { width: 1.2rem; height: 1.2rem; flex: none; margin-top: .1em; color: var(--green); }
 .nextcard { background: var(--bg-2); border-radius: var(--r-xl); padding: 18px; display: grid; gap: 12px; }
 .nextcard.urgent { box-shadow: inset 0 0 0 2px var(--red); }
 .nextcard.good { background: var(--green-soft); }
@@ -632,6 +661,8 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 .snum.note { border-style: dashed; }
 .step.isdone .snum { background: var(--green-soft); border-color: transparent; color: var(--green); }
 .snum.now { background: var(--navy); border-color: var(--navy); color: #fff; }
+/* dark: the navy marker would vanish on the navy card, so it inverts the same way the job stepper's current dot does */
+@media (prefers-color-scheme: dark) { .snum.now { background: var(--label); border-color: var(--label); color: var(--bg); } }
 .nowline { display: flex; align-items: center; gap: 12px; padding: 4px 0 14px; font-weight: 700; }
 .step .why summary { cursor: pointer; font-size: var(--t-callout); color: var(--link); min-height: 2.75rem; display: inline-flex; align-items: center; font-weight: 600; }
 .cite { font-size: var(--t-footnote); color: var(--label-2); }
