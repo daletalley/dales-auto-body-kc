@@ -1165,7 +1165,7 @@ function buildTasks() {
       t: `Lien case: ${n.title}`, s: `${lienLabel(l)}${n.date ? ` · due ${K.fmt(n.date)}` : ""}`, chip: st,
       // its button is the case's own next step, with the same label as the lien case screen's Next Step button: it
       // opens the case and runs that step there (a long label wraps evenly onto two lines on a narrow phone)
-      acts: [{ label: lienStepLabel(n.key), act: "lien-step", id: l.id, step: n.key }] });
+      acts: [{ label: lienActLabel(c, n.key), act: "lien-step", id: l.id, step: n.key, pick: lienNeedsSale(c, n.key) ? "sale" : "" }] });
   });
   S.jobs.forEach(j => {
     if (j._pending) return;
@@ -1188,7 +1188,7 @@ function buildTasks() {
         acts: [{ label: "Send Reminder…", act: "remind", id: j.id }, { label: "Add Payment…", act: "pay", id: j.id }] });
     }
     if (j.status === "estimate" && j.approved_at) T.push({ href: "job/" + j.id, rank: 8, cls: "good", t: `${who} approved the estimate`, s: `${vehicleText(j)}${+j.amount ? " · " + money(j.amount) : ""} · approved ${K.fmt(new Date(j.approved_at))}. Call them to bring it in.`,
-      acts: [...(c?.phone ? [{ label: `Call ${c.name.split(" ")[0]}`, tel: c.phone, primary: true }] : []), { label: "Car's Here: Start Work", act: "stage-start", id: j.id }] });
+      acts: [...(c?.phone ? [{ label: `Call ${c.name.split(" ")[0]}`, tel: c.phone }] : []), { label: "Car's Here: Start Work", act: "stage-start", id: j.id }] });
     if (j.status === "done") T.push({ href: "job/" + j.id, rank: 15, cls: "", icon: "doc", t: `Invoice ${who}`, s: `${vehicleText(j)} · work done ${j.completed_on ? K.fmt(K.D(j.completed_on)) : ""}${+j.amount ? ` · ${money(j.amount)}` : " · no price entered yet"}`,
       acts: [{ label: "Create Invoice…", act: "stage-invoice", id: j.id }, { label: "Open Job", href: "job/" + j.id }] });
     // an estimate nobody has sent yet is a to-do from day one; once it has gone out, follow up 14 days after sending it
@@ -1209,7 +1209,7 @@ function buildTasks() {
 // Plain to-dos are neutral: no coloured bar, a grey document or clock icon.
 const TASK_ICON = { urgent: "exclam", soon: "clock", good: "checkcircle", "": "clock" };
 function taskHtml(t) {
-  const btn = a => a.href ? `<a class="btn sm" href="#${a.href}">${esc(a.label)}</a>` : a.tel ? `<a class="btn sm ${a.primary ? "tinted" : ""}" href="tel:${esc(a.tel.replace(/[^\d+]/g, ""))}">${icon("phone")}${esc(a.label)}</a>` : `<button class="btn sm" type="button" data-act="${a.act}" data-id="${a.id}" ${a.step ? `data-step="${esc(a.step)}"` : ""} ${a.busy ? `data-busy="${esc(a.busy)}"` : ""}>${esc(a.label)}</button>`;
+  const btn = a => a.href ? `<a class="btn sm" href="#${a.href}">${esc(a.label)}</a>` : a.tel ? `<a class="btn sm ${a.primary ? "tinted" : ""}" href="tel:${esc(a.tel.replace(/[^\d+]/g, ""))}">${icon("phone")}${esc(a.label)}</a>` : `<button class="btn sm" type="button" data-act="${a.act}" data-id="${a.id}" ${a.step ? `data-step="${esc(a.step)}"` : ""} ${a.pick ? `data-pick="${esc(a.pick)}"` : ""} ${a.busy ? `data-busy="${esc(a.busy)}"` : ""}>${esc(a.label)}</button>`;
   // every card opens the same way: its title row is the link (job or lien case), with a chevron, and the whole card is
   // its tap area; the action buttons sit above that area. "Open Job" buttons are folded into the title row.
   const acts = t.acts.filter(a => !(a.href && a.href === t.href));
@@ -1264,7 +1264,7 @@ const JOB_GROUPS = [
 // an estimate's row: not sent yet → Send Estimate…; approved → Car's Here: Start Work; sent and waiting → nothing
 // extra (the row opens the job). Start Work has one name everywhere: Car's Here: Start Work.
 const estState = j => { if (j.approved_at) return "approved"; const k = sendState(j).k; return k === "none" ? "unsent" : k === "made" ? "made" : "sent"; };
-const EST_CHIP = { unsent: `<span class="chip wait">Not sent</span>`, made: `<span class="chip wait">Link made, not sent</span>`, sent: () => `<span class="chip up">${icon("clock")}Sent · waiting</span>`, approved: () => `<span class="chip done">${icon("check")}Approved</span>` };
+const EST_CHIP = { unsent: `<span class="chip wait">Not sent</span>`, made: `<span class="chip wait">Link made, not opened yet</span>`, sent: () => `<span class="chip up">${icon("clock")}Sent · waiting</span>`, approved: () => `<span class="chip done">${icon("check")}Approved</span>` };
 const estChip = j => { const k = estState(j); return typeof EST_CHIP[k] === "string" ? EST_CHIP[k] : EST_CHIP[k](); };
 const SEND_EST = { label: "Send Estimate…", act: "cust-link", busy: "Opening…" };
 const ROW_EST_ACTION = { unsent: SEND_EST, made: SEND_EST, approved: { label: "Car's Here: Start Work", act: "stage-start" }, sent: null };
@@ -1438,7 +1438,7 @@ function renderJob(id) {
     ${nx ? `<div class="nextcard ${j.status === "invoiced" && (a ?? 0) >= 30 ? "urgent" : ""}">${j.approved_at && isEst ? `<p class="approvedline">${icon("checkcircle")}<span>${esc(j.approved_name || "The customer")} approved the estimate on ${esc(shortDay(j.approved_at))}.</span></p>` : ""}<p class="eyebrow">Next Step</p><div class="title3">${esc(nx.title)}</div><div class="hint">${esc(nx.help)}</div>
       ${(isEst && !j.approved_at) || j.status === "invoiced" ? linkStatusHtml(j) : ""}
       <div class="row2">${nx.tel ? `<a class="btn primary big" href="${esc(telHref(nx.tel))}">${icon("phone")}${esc(nx.label)}</a>` : `<button class="btn primary big" type="button" data-act="${nx.act}" data-id="${j.id}" ${nx.busy ? `data-busy="${nx.busy}"` : ""}>${esc(nx.label)}</button>`}${nx.second ? nx.second.href ? `<a class="btn big" href="#${esc(nx.second.href)}">${esc(nx.second.label)}</a>` : `<button class="btn big" type="button" data-act="${nx.second.act}" data-id="${j.id}">${esc(nx.second.label)}</button>` : ""}</div>
-      ${idx > 0 ? `<div><button class="linkbtn" type="button" data-act="stage-back" data-id="${j.id}">${icon("undo")}Move Back to ${STAGE_LABEL[STAGES[idx - 1].k]}</button></div>` : ""}</div>`
+      ${idx > 0 ? `<div class="backlink"><button class="linkbtn" type="button" data-act="stage-back" data-id="${j.id}">${icon("undo")}Move Back to ${STAGE_LABEL[STAGES[idx - 1].k]}</button></div>` : ""}</div>`
     : `<div class="nextcard good"><p class="eyebrow">${icon("checkcircle")}All Done</p><div class="title3">Paid in full${j.paid_on ? " on " + esc(K.fmt(K.D(j.paid_on))) : ""}</div><div class="hint">Nothing left to do on this job.${anyLien ? " Its lien case is closed. Print the release from the lien case and give it to them." : ""} Marked paid by mistake? Void the payment below.</div></div>`}
     <div class="list" aria-label="Job actions">
       ${isDraftDoc(j) && !+j.amount ? "" : `<button class="row" type="button" data-act="invoice" data-id="${j.id}"><span class="lead">${icon("doc", "icon tint")}<span class="t">${isDraftDoc(j) ? "Preview Invoice (Not Sent)" : "View / Print " + kind}</span></span>${chev()}</button>`}
@@ -2231,7 +2231,7 @@ const HELP = [
   ["They pay", "Tap Add Payment, type what they paid (or tap Fill In Full Amount), pick cash, card or check, and tap Save. When it's all paid, the job is marked paid by itself."],
   ["Send the estimate to a customer", "Open the job and tap Send Estimate. They can see it with the photos and tap Approve on their phone."],
   ["Someone hasn't paid", "Today reminds you. Tap Send Reminder, then Text, Email or Copy Message. That logs the reminder, so Today waits a week before reminding you again. If they still haven't paid after 30 days, open the job and tap Start Lien Case. It shows you each step, one at a time."],
-  ["You made a mistake", "After most changes, a note with an Undo button appears near the top of the screen, inside the job's Next Step box. On a job, tap Edit to fix the name, the car or the price. Payments can be voided."],
+  ["You made a mistake", "After most changes, a note with an Undo button appears right where you made the change. On a job, tap Edit to fix the name, the car or the price. Payments can be voided."],
   ["No internet", "You can still add jobs and photos, add payments, and move jobs along. A note at the top says they're saved on this device. They upload when the internet is back."],
   ["Find someone fast", "Tap the search box at the top of Jobs or Customers (or the magnifying glass, or press / on a computer) and type a name, phone number, car, plate or VIN."],
   ["Make the text bigger", "Go to Settings and turn on Larger Text. The iPhone's own text size (Settings, Display & Brightness, Text Size) works too."],
@@ -2489,6 +2489,11 @@ const STEP_UI = {
 // a step's action as its button says it everywhere ("Mark Notice of Sale Mailed…"); a step that asks for details
 // first ends in "…"
 const lienStepLabel = key => (STEP_UI[key] || { label: "Mark Step Done…" }).label;
+// the notice of sale needs a sale date first: until one is saved, the step's button (on Today and on the case's step
+// card) is "Pick Sale Date…", which opens the date right there; once a date is saved it's the step's own label again
+const lienSaleSet = c => !!c.dates.saleDate && !!K.D(c.dates.saleDate);
+const lienNeedsSale = (c, key) => key === "notice" && !lienSaleSet(c);
+const lienActLabel = (c, key) => lienNeedsSale(c, key) ? "Pick Sale Date…" : lienStepLabel(key);
 function guidedSteps(c) { return K.steps(c).filter(s => s.kind === "due" && !(s.key === "extension" && c.done.extensionSkip)); }
 function guidedNext(c) { return guidedSteps(c).find(s => !c.done[s.key]) || null; }
 function missingFor(c) {
@@ -2600,16 +2605,16 @@ function lienCardHtml(l, c) {
   const all = guidedSteps(c);
   const st = n.date ? K.status(c, n) : null;
   const docLabel = k => K.docsFor(c).find(d => d.key === k)?.label || "Letter";
-  const saleSet = !!c.dates.saleDate && !!K.D(c.dates.saleDate); const earliestToday = earliestSale(c, todayISO()) || K.TODAY;
+  const saleSet = lienSaleSet(c); const pickSale = !closed && lienNeedsSale(c, n.key); const earliestToday = earliestSale(c, todayISO()) || K.TODAY;
   return `<div class="nextcard ${st && st.cls === "over" ? "urgent" : ""} ${lienSaleShown === l.id ? "showsale" : ""}"><p class="eyebrow">Step ${all.indexOf(all.find(s => s.key === n.key)) + 1} of ${all.length}</p><div class="title3">${esc(n.title)}</div>
         <div class="hint">${esc(n.detail)}${ui.help ? " " + esc(ui.help) : ""}</div>
         ${n.date ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="small date">Due ${esc(K.fmt(n.date))}</span> <span class="chip ${st.cls}">${esc(st.txt)}</span></div>` : ""}
-        ${n.key === "notice" && !closed ? `<div class="salesum">${saleSet ? `<span>Sale: <b>${esc(saleWhenText(c))}</b></span>` : ""}<button class="linkbtn" type="button" data-act="lien-sale-show">${saleSet ? "Change" : "Pick Sale Date"}</button></div>
+        ${n.key === "notice" && !closed ? `${saleSet ? `<div class="salesum"><span>Sale: <b>${esc(saleWhenText(c))}</b></span><button class="linkbtn" type="button" data-act="lien-sale-show">Change</button></div>` : ""}
         <div class="salefields"><div class="grid pair">${lfield(c, "dates.saleDate", "Sale date", { suffix: "-n", type: "date", min: K.iso(earliestToday), nomax: true, req: true })}${lfield(c, "saleTime", "Sale time", { suffix: "-n", type: "time", opt: true })}</div>
         <div class="fmsg pairmsg" id="lf-dates-saleDate-n-err" role="alert"></div><div class="fsaved" id="saleSaved" role="status"></div>
         <div class="hint">The sale date and time print on the notice. Pick them here. If you mail it today, the earliest legal sale date is <b>${esc(K.fmt(earliestToday))}</b>.</div></div>` : ""}
         ${ui.doc && miss.length ? `<div class="notice bad"><div class="ni">${icon("exclam")}<b>Fill these in before sending letters:</b></div><div class="grid">${miss.map(m => lfield(c, m.path, m.label)).join("")}</div></div>` : ""}
-        <div class="row2"><button class="btn primary big" type="button" data-act="step-done" data-step="${n.key}">${esc(ui.label)}</button>
+        <div class="row2"><button class="btn primary big" type="button" data-act="step-done" data-step="${n.key}"${pickSale ? ` data-pick="sale"` : ""}>${esc(pickSale ? "Pick Sale Date…" : ui.label)}</button>
           ${ui.doc ? `<button class="btn" type="button" data-act="print-doc" data-doc="${ui.doc}">${icon("print")}Print ${esc(titleCase(docLabel(ui.doc).replace(/ \(.*\)$/, "")))}</button>` : ""}
           ${ui.skip ? `<button class="btn" type="button" data-act="step-skip" data-step="${n.key}">${esc(ui.skip)}</button>` : ""}</div></div>`;
 }
@@ -2684,24 +2689,28 @@ function askSaleOnCard(msg) {
 function lfield(c, path, label, opts = {}) {
   const id = "lf-" + path.replace(/\./g, "-") + (opts.suffix || ""); let v = get(c, path) ?? "";
   if (opts.type === "check") return `<div class="field check"><input type="checkbox" id="${id}" data-path="${path}" ${v ? "checked" : ""}><label for="${id}">${esc(label)}</label></div>`;
-  if (opts.type === "textarea") return `<div class="field wide"><label for="${id}">${esc(label)}</label><textarea id="${id}" data-path="${path}" rows="2">${esc(v)}</textarea></div>`;
   const lab = `<label for="${id}"${opts.req ? ' class="req"' : ""}>${esc(label)}${opts.opt ? ' <span class="opt">(optional)</span>' : ""}</label>`;
+  if (opts.type === "textarea") return `<div class="field wide">${lab}<textarea id="${id}" data-path="${path}" rows="2">${esc(v)}</textarea></div>`;
   // an empty time shows "No time set" (a time input can't show a placeholder of its own)
   if (opts.type === "time") return `<div class="field">${lab}<div class="timewrap ${to24(v) ? "has" : ""}"><input id="${id}" data-path="${path}" type="time" step="900" value="${esc(to24(v))}"><span class="tph" aria-hidden="true">No time set</span></div></div>`;
   return `<div class="field ${opts.wide ? "wide" : ""}">${lab}<input id="${id}" data-path="${path}" type="${opts.type || "text"}" value="${esc(v)}" ${opts.type === "date" && !opts.nomax ? `max="${todayISO()}"` : ""} ${opts.min ? `min="${esc(opts.min)}"` : ""}></div>`;
 }
+// every field says (required) or (optional), like the rest of the app. Required = the Kansas letters print it, so a
+// blank shows as a highlighted blank in the letter (a cue only: the case still saves as you type)
 function factsForm(c, veh) {
   const f = (p, l, o = {}) => lfield(c, p, l, { ...o, suffix: "-f" });
-  let h = `<div class="grouplabel">Your shop</div>${f("claimant.name", "Business name")}${f("claimant.phone", "Phone")}${f("claimant.address", "Business address", { wide: true })}
-    <div class="grouplabel">${veh ? "Owner" : "Property owner"}</div>${f("owner.name", "Owner name")}${f("owner.address", "Owner mailing address", { wide: true })}
-    ${c.track === "sub" ? f("contractor.name", "General contractor") + f("contractor.address", "Contractor address") : ""}
+  const R = { req: true }, O = { opt: true };
+  const gcsub = c.track === "gc" || c.track === "sub";
+  let h = `<div class="grouplabel">Your shop</div>${f("claimant.name", "Business name", R)}${f("claimant.phone", "Phone", R)}${f("claimant.address", "Business address", { wide: true, ...R })}
+    <div class="grouplabel">${veh ? "Owner" : "Property owner"}</div>${f("owner.name", "Owner name", R)}${f("owner.address", "Owner mailing address", { wide: true, ...R })}
+    ${c.track === "sub" ? f("contractor.name", "General contractor", R) + f("contractor.address", "Contractor address", R) : ""}
     <div class="grouplabel">${veh ? "Vehicle" : "Property"} and money</div>`;
-  if (veh) h += f("vehicle.year", "Year") + f("vehicle.make", "Make") + f("vehicle.model", "Model") + f("vehicle.vin", "VIN or serial") + f("vehicle.plate", "Plate") + f("lienholders", "Lienholders on the title (names and addresses, or None)", { type: "textarea" });
-  else h += f("property.address", "Property address", { wide: true }) + f("property.county", "County") + f("property.legal", "Legal description") + f("residential", "Someone's home (residential)", { type: "check" }) + (c.residential ? f("newResidential", "Brand-new home construction", { type: "check" }) : "");
-  h += (currentLien && currentLien.job_id && jobById(currentLien.job_id) ? `<div class="field"><span class="flabel">Amount owed</span><div><b class="num">${money(c.amount)}</b></div><div class="hint">Comes from the job and updates when they pay.</div></div>` : f("amount", "Amount owed ($)")) + f("description", "What the work was", { type: "textarea" }) + `<div class="grouplabel">Dates</div>`;
-  if (c.track === "repair") h += f("dates.lastWork", "Work finished", { type: "date" }) + f("dates.released", "Gave the car back (leave blank if you still have it)", { type: "date" }) + f("dates.noticeMailed", "Notice of sale mailed", { type: "date" }) + f("dates.saleDate", "Sale date", { type: "date", nomax: true }) + f("saleTime", "Sale time", { type: "time" }) + f("dates.filed", "Lien filed with register of deeds", { type: "date" });
-  if (c.track === "tow") h += f("dates.possession", "Towed in on", { type: "date" }) + f("dates.verification", "DMV verification received", { type: "date" }) + f("dates.noticeMailed", "Notice of sale mailed", { type: "date" }) + f("dates.saleDate", "Auction date", { type: "date", nomax: true }) + f("saleTime", "Auction time", { type: "time" });
-  if (c.track === "gc" || c.track === "sub") h += f("dates.lastWork", "Last day you worked or delivered materials", { type: "date" }) + f("dates.filed", "Lien statement filed", { type: "date" });
+  if (veh) h += f("vehicle.year", "Year", R) + f("vehicle.make", "Make", R) + f("vehicle.model", "Model", R) + f("vehicle.vin", "VIN or serial", R) + f("vehicle.plate", "Plate", O) + f("lienholders", "Lienholders on the title (names and addresses, or None)", { type: "textarea", ...R });
+  else h += f("property.address", "Property address", { wide: true, ...R }) + f("property.county", "County", R) + f("property.legal", "Legal description", R) + f("residential", "Someone's home (residential)", { type: "check" }) + (c.residential ? f("newResidential", "Brand-new home construction", { type: "check" }) : "");
+  h += (currentLien && currentLien.job_id && jobById(currentLien.job_id) ? `<div class="field"><span class="flabel">Amount owed</span><div><b class="num">${money(c.amount)}</b></div><div class="hint">Comes from the job and updates when they pay.</div></div>` : f("amount", "Amount owed ($)", R)) + f("description", "What the work was", { type: "textarea", ...R }) + `<div class="grouplabel">Dates</div>`;
+  if (c.track === "repair") h += f("dates.lastWork", "Work finished", { type: "date", ...R }) + f("dates.released", "Gave the car back (blank if you still have it)", { type: "date", ...O }) + f("dates.noticeMailed", "Notice of sale mailed", { type: "date", ...O }) + f("dates.saleDate", "Sale date", { type: "date", nomax: true, ...R }) + f("saleTime", "Sale time", { type: "time", ...O }) + f("dates.filed", "Lien filed with register of deeds", { type: "date", ...O });
+  if (c.track === "tow") h += f("dates.possession", "Towed in on", { type: "date", ...R }) + f("dates.verification", "DMV verification received", { type: "date", ...O }) + f("dates.noticeMailed", "Notice of sale mailed", { type: "date", ...O }) + f("dates.saleDate", "Auction date", { type: "date", nomax: true, ...R }) + f("saleTime", "Auction time", { type: "time", ...O });
+  if (gcsub) h += f("dates.lastWork", "Last day you worked or delivered materials", { type: "date", ...R }) + f("dates.filed", "Lien statement filed", { type: "date", ...R });
   return h;
 }
 function renderDocs() {
@@ -2941,8 +2950,8 @@ function shopModal() {
 function helpModal() {
   const a = S.account;
   openModal(`<form id="helpForm" novalidate><div style="display:grid;gap:18px"><h2>Who to Call</h2><div class="hint">Shows a Call button on the Help screen.</div>
-    <div class="field"><label for="hpName">Name</label><input id="hpName" autocomplete="off" value="${esc(a.help_name || "Dale Jr.")}"></div>
-    <div class="field"><label for="hpPhone">Phone</label><input id="hpPhone" type="tel" inputmode="tel" autocomplete="off" value="${esc(a.help_phone || "")}" placeholder="e.g. (913) 555-0100"></div>
+    <div class="field"><label for="hpName">Name <span class="opt">(optional)</span></label><input id="hpName" autocomplete="off" value="${esc(a.help_name || "Dale Jr.")}"></div>
+    <div class="field"><label class="req" for="hpPhone">Phone</label><input id="hpPhone" type="tel" inputmode="tel" autocomplete="off" value="${esc(a.help_phone || "")}" placeholder="e.g. (913) 555-0100"></div>
     <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
   $("helpForm").addEventListener("submit", async e => {
     e.preventDefault();
@@ -2954,7 +2963,7 @@ function memberModal() {
   openModal(`<form id="invForm" novalidate><div style="display:grid;gap:18px"><h2>Add Member</h2>
     <div class="field"><label class="req" for="invEmail">Their email</label><input id="invEmail" type="email" inputmode="email" autocapitalize="off" autocomplete="off" placeholder="e.g. name@gmail.com"></div>
     <div class="hint">Then tell them: open daleskc.com/portal, tap Create Account, use this same email, then tap the link in the email they get.</div>
-    <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
+    <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit" data-busy="Adding…">Add</button></div></div></form>`);
   gateSave([{ id: "invEmail", ok: () => !!val("invEmail"), msg: "Enter their full email address, like name@gmail.com." }]);
   $("invForm").addEventListener("submit", async e => {
     e.preventDefault(); const em = val("invEmail").toLowerCase();
@@ -3076,9 +3085,9 @@ document.addEventListener("click", async e => {
     case "new-customer": return customerModal(null);
     case "edit-customer": return customerModal(cust(id));
     case "del-customer": return deleteCustomer(cust(id));
-    case "step-done": return stepDone(t.dataset.step);
+    case "step-done": return t.dataset.pick === "sale" && currentLien && lienNeedsSale(lienData(currentLien), t.dataset.step) ? askSaleOnCard("") : stepDone(t.dataset.step);
     case "lien-sale-show": { const card = t.closest(".nextcard"); if (!card) return; lienSaleShown = currentLien?.id || null; card.classList.add("showsale"); $("main").classList.remove("lienfold"); const f = card.querySelector(".salefields input"); if (f) { try { f.focus({ preventScroll: true }); } catch (e2) { f.focus(); } } return; }
-    case "lien-step": { go("lien/" + id); const key = t.dataset.step; let n = 0; const run = () => { if (currentLien && currentLien.id === id && $("main").dataset.view === "lien") stepDone(key); else if (n++ < 60) requestAnimationFrame(run); }; requestAnimationFrame(run); return; }
+    case "lien-step": { go("lien/" + id); const key = t.dataset.step, pick = t.dataset.pick === "sale"; let n = 0; const run = () => { if (currentLien && currentLien.id === id && $("main").dataset.view === "lien") { if (pick && lienNeedsSale(lienData(currentLien), key)) askSaleOnCard(""); else stepDone(key); } else if (n++ < 60) requestAnimationFrame(run); }; requestAnimationFrame(run); return; }
     case "step-undo": return stepUndo(t.dataset.step);
     case "step-skip": return stepSkip(t.dataset.step);
     case "print-doc": return printDoc(t.dataset.doc);

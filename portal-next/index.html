@@ -919,6 +919,7 @@ html.big .alert { width: min(24rem, 100%); }
 /* while the strip shows at the top of the card, the card's "Next Step" label and help sentence step aside */
 #main > .nextcard.hasconf > p.eyebrow { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 #main > .nextcard.hasconf > .hint { display: none; }
+#main > .nextcard.hasconf > .backlink { display: none; } /* the strip's Undo already takes it back; one way, one arrow */
 
 /* ---------- motion, print, short screens ---------- */
 @media (prefers-reduced-motion: reduce) {
@@ -975,7 +976,7 @@ html.big .alert { width: min(24rem, 100%); }
       <div class="field"><label class="req" for="sName">Business name</label><input id="sName" required value="Dale's Auto Body" autocomplete="organization"></div>
       <div class="field"><label class="req" for="sAddr">Business address</label><textarea id="sAddr" rows="2" required autocomplete="street-address">1310 State Avenue, Kansas City, KS 66102</textarea></div>
       <div class="field"><label class="req" for="sPhone">Phone</label><input id="sPhone" type="tel" inputmode="tel" autocomplete="tel" value="(913) 371-6654"><div class="hint">Customers call this number. It prints on every invoice, reminder and letter.</div></div>
-      <div class="field"><label for="sInd">Kind of business</label>
+      <div class="field"><label class="req" for="sInd">Kind of business</label>
         <select id="sInd"><option value="collision" selected>Collision or body shop</option><option value="auto_repair">Auto repair</option><option value="towing">Towing and storage</option><option value="equipment">Equipment repair</option><option value="contractor">Contractor</option><option value="subcontractor">Subcontractor or supplier</option></select></div>
       <button class="btn primary big block" type="submit" data-busy="Saving…">Save and Continue</button>
       <div class="msg" id="setupMsg" role="alert" aria-live="polite"></div>
