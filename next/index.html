@@ -159,6 +159,7 @@ main{container:page/inline-size}
 .hero{padding:3.5rem 0 3rem}
 .hero .grid2{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:3rem;align-items:center}
 .hero .eyebrow{margin-bottom:.9rem}
+.hero .btns .btn{flex:1 1 auto} /* a wrapped button fills its line, so a stacked pair is always equal width */
 .hero h1{font-size:3rem}
 @media (min-width:64rem){.hero h1{font-size:4.5rem}}
 @media (min-width:90rem){.hero h1{font-size:5.25rem}}
@@ -481,7 +482,10 @@ footer a:active{opacity:.6}
   const go = dir => {
     const pad = figs[0].offsetLeft, at = strip.scrollLeft;
     const offs = figs.map(f => f.offsetLeft - pad);
-    const target = dir > 0 ? offs.find(o => o > at + 4) : [...offs].reverse().find(o => o < at - 4);
+    const max0 = strip.scrollWidth - strip.clientWidth, near = strip.clientWidth / 3;
+    let target = dir > 0 ? offs.find(o => o > at + 4) : [...offs].reverse().find(o => o < at - 4);
+    if (dir > 0 && target !== undefined && max0 - target < near) target = max0; // fold a tiny last step into this one
+    if (dir < 0 && at >= max0 - 4 && target !== undefined && at - target < near) target = [...offs].reverse().find(o => o < target - 4) ?? 0;
     const max = strip.scrollWidth - strip.clientWidth;
     const to = target === undefined || target > max ? (dir > 0 ? max : 0) : target;
     strip.scrollTo({ left: to, behavior: smooth });
