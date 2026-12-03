@@ -31,6 +31,15 @@
     --icon-ring: rgba(245,238,226,.32); --good-bg: rgba(95,211,154,.14); --good-line: #5fd39a; --pill: #e8bf57; --on-pill: #1b1405; --pill-shadow: 0 8px 24px rgba(0,0,0,.5);
   }
 }
+/* Increase Contrast: stronger text, lines and edges (the same idea as the app's own increased-contrast tokens) */
+@media (prefers-contrast: more) {
+  :root { --muted: #2e3a46; --line: rgba(13,28,42,.4); --sub: #6b4500; --act: #a32d00; --line-btn: #4a5866; --chip: rgba(13,28,42,.11); --chip-line: #4a5866; --icon-ring: rgba(13,28,42,.4); --good-line: #0e5530; --pill: #6b4500; }
+  .btn.line { border-width: 2px; }
+  .ico { box-shadow: inset 0 0 0 1px var(--chip-line); }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root { --muted: #d2dae6; --line: rgba(255,255,255,.34); --sub: #f5d58a; --act: #a32d00; --line-btn: #a9b6c8; --chip: rgba(255,255,255,.16); --chip-line: #a9b6c8; --icon-ring: rgba(245,238,226,.5); --good-line: #8ee6b9; --pill: #f5d58a; }
+}
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html { background: var(--page-2); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }

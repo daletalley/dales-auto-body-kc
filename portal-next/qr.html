@@ -11,6 +11,10 @@
 <link rel="preload" as="font" type="font/woff2" href="fonts/work-sans.woff2" crossorigin>
 <link rel="stylesheet" href="fonts/fonts.css">
 <style>
+:root { --ink: #0d1c2a; --navy: #0f2740; --muted: #57606a; --act: #C93A00; --edge: transparent; }
+/* Increase Contrast: darker secondary text and rust, and an edge on the button (the sign prints the same either way) */
+@media (prefers-contrast: more) { :root { --muted: #3b4754; --act: #a32d00; --edge: #0d1c2a; } }
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) { :root { --edge: #f5eee2; } }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: #fff; color: #0d1c2a; font-family: "Work Sans", Arial, sans-serif; }
 .sheet { width: 8.5in; min-height: 11in; margin: 0 auto; padding: 0.7in; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0.25in; }
@@ -24,8 +28,8 @@ h1 { font-family: "Bebas Neue", Impact, sans-serif; font-weight: 400; font-size:
 .qr img { width: 100%; height: 100%; display: block; }
 .steps { font-size: 1.25rem; line-height: 1.5; max-width: 6in; }
 .url { font-size: 1.125rem; font-weight: 700; letter-spacing: .02em; }
-.small { font-size: 1.0625rem; color: #57606a; }
-.printbtn { font: inherit; font-weight: 700; font-size: 1.125rem; min-height: 2.75rem; padding: 14px 28px; border-radius: 999px; border: 0; background: #C93A00; color: #fff; cursor: pointer; }
+.small { font-size: 1.0625rem; color: var(--muted); }
+.printbtn { font: inherit; font-weight: 700; font-size: 1.125rem; min-height: 2.75rem; padding: 14px 28px; border-radius: 999px; border: 0; background: var(--act); color: #fff; cursor: pointer; box-shadow: 0 0 0 2px var(--edge); }
 /* dark mode on screen: the page around the sign goes dark; the sign itself stays white, as it prints */
 @media screen and (prefers-color-scheme: dark) { html, body { background: #0B1826; } .sheet { background: #fff; color: #0d1c2a; } @media (min-width: 9in) { .sheet { margin: 24px auto; border-radius: 12px; } } }
 @page { size: letter; margin: 0; }

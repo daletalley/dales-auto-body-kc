@@ -159,7 +159,9 @@ function renderDoc(c, key) {
   const payBy = longFmt(addDays(TODAY, 10));
   const lastWork = longFmt(D(c.dates.lastWork)) || "⟦date work was completed⟧";
   const sale = D(c.dates.saleDate);
-  const saleWhen = sale ? `${longFmt(sale)} at ${P(c.saleTime, "time")}` : "⟦sale date and time⟧";
+  // no time picked: the date alone ("on December 20, 2026 at 1310 State Avenue"), never a time nobody chose
+  const saleTime = String(c.saleTime || "").trim();
+  const saleWhen = sale ? (saleTime ? `${longFmt(sale)} at ${saleTime}` : longFmt(sale)) : "⟦sale date and time⟧";
   const county = P(c.property.county, "county").toUpperCase();
   const lienLaw = c.track === "tow" ? "K.S.A. 8-1103 and 8-1104" : "K.S.A. 58-201 and 58-202";
   const months = c.track === "gc" ? 4 : 3;

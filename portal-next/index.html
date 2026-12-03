@@ -83,10 +83,15 @@
   }
 }
 @media (prefers-contrast: more) {
-  :root { --label-2: #2E3A46; --label-3: #3B4754; --sep: rgba(13,28,42,.4); --border: #4A5866; --accent: #A32D00; --accent-text: #A32D00; --link: #A32D00; --link-strong: #A32D00; --red: #9A0830; --green: #0E5530; --warn: #6B4500; --bar: var(--bar-solid); --age-0: #0E5530; --age-30: #8A6A00; --age-30-ink: #5E4700; --age-60: #7A4600; --age-60-ink: #6B3D00; }
+  :root { --label-2: #2E3A46; --label-3: #3B4754; --sep: rgba(13,28,42,.4); --border: #4A5866; --accent: #A32D00; --accent-text: #A32D00; --link: #A32D00; --link-strong: #A32D00; --red: #9A0830; --green: #0E5530; --warn: #6B4500; --bar: var(--bar-solid); --age-0: #0E5530; --age-30: #8A6A00; --age-30-ink: #5E4700; --age-60: #7A4600; --age-60-ink: #6B3D00; --fill: rgba(13,28,42,.11); --fill-2: rgba(13,28,42,.2); --edge: #4A5866; }
 }
 @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
-  :root { --label-2: #D2DAE6; --label-3: #BAC5D4; --sep: rgba(255,255,255,.34); --border: #A9B6C8; --accent: #A32D00; --accent-text: #FFB08F; --link: #FFB08F; --link-strong: #FFB08F; --red: #FFB8CA; --green: #8EE6B9; --warn: #F5D58A; --age-0: #8EE6B9; --age-30: #F5D58A; --age-30-ink: #F5D58A; --age-60: #F5C07A; --age-60-ink: #F5C07A; }
+  :root { --label-2: #D2DAE6; --label-3: #BAC5D4; --sep: rgba(255,255,255,.34); --border: #A9B6C8; --accent: #A32D00; --accent-text: #FFB08F; --link: #FFB08F; --link-strong: #FFB08F; --red: #FFB8CA; --green: #8EE6B9; --warn: #F5D58A; --age-0: #8EE6B9; --age-30: #F5D58A; --age-30-ink: #F5D58A; --age-60: #F5C07A; --age-60-ink: #F5C07A; --fill: rgba(255,255,255,.14); --fill-2: rgba(255,255,255,.24); --edge: #A9B6C8; }
+}
+/* Increase Contrast: every filled button, chip and segmented control also gets a visible edge, so its shape doesn't
+   depend on a faint fill (the filled primary keeps its solid colour) */
+@media (prefers-contrast: more) {
+  .btn:not(.primary):not(.plain), .btn.tinted, .chipbtn, .chip, .seg { box-shadow: inset 0 0 0 1px var(--edge); }
 }
 @supports (font: -apple-system-body) { html { font: -apple-system-body; } }
 html { background: var(--bg); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; --toast-h: 0px; scroll-padding-top: calc(var(--nav-h) + var(--safe-t) + 8px); scroll-padding-bottom: calc(var(--tab-h) + var(--safe-b) + var(--toast-h) + 16px); }
@@ -192,7 +197,8 @@ h1, h2, h3 { overflow-wrap: anywhere; }
 .chip.age30 { background: var(--age-30-soft); color: var(--age-30-ink); }
 .chip.age60 { background: var(--age-60-soft); color: var(--age-60-ink); }
 .chip.done, .chip.ready, .chip.paid { background: var(--green-soft); color: var(--green); }
-.chip.up, .chip.info, .chip.wait { background: var(--fill); color: var(--label-2); }
+.chip.up, .chip.info, .chip.wait, .chip.lientag { background: var(--fill); color: var(--label-2); }
+/* a lien case is a document, not an age: neutral grey with a document icon (yellow and amber mean only invoice age) */
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .chipbtn { display: inline-flex; text-align: start; max-width: 100%; align-items: center; gap: 6px; min-height: 2.75rem; border: 0; background: var(--fill); border-radius: 999px; padding: 8px 16px; font-size: var(--t-callout); font-weight: 500; cursor: pointer; color: var(--label); }
 .chipbtn:active { background: var(--fill-2); }
@@ -215,6 +221,10 @@ h1, h2, h3 { overflow-wrap: anywhere; }
 .field input:disabled { background: var(--bg-3); color: var(--label-3); }
 .field textarea { min-height: 5.5rem; resize: vertical; line-height: 1.45; }
 .field input[type=date], .field input[type=time] { min-width: 0; max-width: 100%; }
+/* an empty time field reads "No time set" (the overlay sits on the input's own text; it hides while typing or once set) */
+.timewrap { position: relative; display: grid; }
+.timewrap .tph { position: absolute; inset: 1px; display: flex; align-items: center; padding: 0 12px; border-radius: var(--r-sm); background: var(--bg-2); color: var(--label-2); font-size: var(--t-body); pointer-events: none; white-space: nowrap; overflow: hidden; }
+.timewrap.has .tph, .timewrap:focus-within .tph { display: none; }
 .field.wide { grid-column: 1 / -1; }
 .field.check { display: flex; gap: 12px; align-items: center; min-height: 2.75rem; }
 .field.check input { width: 1.5rem; height: 1.5rem; min-height: 0; accent-color: var(--accent); }
@@ -432,7 +442,8 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 .tabbar [aria-current="page"] .ic-off, .side [aria-current="page"] .ic-off { display: none; }
 .tabbar .badge, .side .badge { position: absolute; }
 .tabbar a { position: relative; }
-.tabbar .badge { top: 4px; left: calc(50% + .45rem); min-width: 1.15rem; height: 1.15rem; padding: 0 4px; border-radius: 999px; background: var(--red); color: #fff; font-size: var(--t-caption2); font-weight: 700; display: grid; place-items: center; line-height: 1; }
+/* the badge sits at the icon's top-trailing corner, outside the glyph, with a ring in the bar's colour so it never merges with a filled (rust) icon */
+.tabbar .badge { top: 1px; left: calc(50% + .62rem); box-shadow: 0 0 0 2px var(--bar-solid); min-width: 1.15rem; height: 1.15rem; padding: 0 4px; border-radius: 999px; background: var(--red); color: #fff; font-size: var(--t-caption2); font-weight: 700; display: grid; place-items: center; line-height: 1; }
 @media (prefers-color-scheme: dark) { .tabbar .badge { background: #D70015; } }
 @media (min-width: 640px) { .tabbar { grid-template-columns: repeat(5, minmax(0, 8rem)); justify-content: center; } }
 @media (prefers-reduced-transparency: reduce) { .navbar, .tabbar { background: var(--bar-solid); -webkit-backdrop-filter: none; backdrop-filter: none; } }
@@ -672,6 +683,8 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 .statusline.upprog { margin: 0; padding: 10px 12px; max-width: none; border-radius: var(--r-md); background: var(--fill); color: var(--label); }
 .photobtns { display: flex; gap: 12px; flex-wrap: wrap; }
 .photobtns > * { flex: 1 1 12rem; }
+/* on a computer the one Add Photos… button is sized to its label, like other desktop buttons */
+.photobtns.dropzone > .btn { flex: 0 0 auto; }
 .dropzone.over { outline: 2px dashed var(--link); outline-offset: 4px; }
 .bigphoto { width: 100%; max-height: 70vh; object-fit: contain; border-radius: var(--r-md); background: #000; }
 
@@ -720,6 +733,8 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 .docs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .sheetdoc { background: #FFFFFF; color: #1A1F26; border-radius: var(--r-sm); padding: 24px; white-space: pre-wrap; font-size: var(--t-callout); line-height: 1.6; overflow-wrap: anywhere; max-height: 70vh; overflow: auto; border: 1px solid var(--sep); filter: var(--paper-filter); -webkit-user-select: text; user-select: text; }
 .sheetdoc .ph { background: #FDE7B0; color: #5A3700; border-radius: 3px; padding: 0 3px; }
+.sheetdoc .kvl { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 1em; white-space: normal; }
+.sheetdoc .kvl .v { white-space: pre-wrap; min-width: 0; }
 @media (max-width: 760px) { .sheetdoc { max-height: none; padding: 16px; } }
 .sheetbar { display: flex; gap: 12px; margin-top: 12px; flex-wrap: wrap; align-items: center; }
 .panel { border-radius: var(--r-lg); background: var(--bg-2); }
