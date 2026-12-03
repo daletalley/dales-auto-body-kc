@@ -5,7 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Dale's Auto Body KC | Since 1975</title>
 <meta name="description" content="Family-owned auto body and upholstery shop in Kansas City, KS. Old-school craftsmanship from Dale since 1975.">
-<meta name="robots" content="noindex">
+<meta name="robots" content="noindex"><!-- preview only: remove this line when it replaces the homepage -->
+<link rel="canonical" href="https://daleskc.com/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Dale's Auto Body · Kansas City, KS · Since 1975">
+<meta property="og:description" content="Family-owned auto body and upholstery shop on State Avenue in Kansas City, KS since 1975.">
+<meta property="og:url" content="https://daleskc.com/">
+<meta property="og:image" content="https://daleskc.com/images/web/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Dale's Auto Body shop on State Avenue, Kansas City, KS">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icon-192.png" type="image/png">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"AutoBodyShop","name":"Dale's Auto Body","url":"https://daleskc.com/","telephone":"+1-913-371-6654","email":"dalesautobody@gmail.com","foundingDate":"1975","image":"https://daleskc.com/images/web/og.jpg","address":{"@type":"PostalAddress","streetAddress":"1310 State Avenue","addressLocality":"Kansas City","addressRegion":"KS","postalCode":"66102","addressCountry":"US"},"openingHoursSpecification":[{"@type":"OpeningHoursSpecification","dayOfWeek":["Monday","Tuesday","Wednesday","Thursday","Friday"],"opens":"10:00","closes":"18:00"}]}
+</script>
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f5eee2" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0d1c2a" media="(prefers-color-scheme: dark)">
@@ -130,7 +144,8 @@ main{container:page/inline-size}
 .btn:active{opacity:.7}
 .nw{white-space:nowrap}
 .eb-br{display:none}
-@media (max-width:64rem){.eb-sep{display:none}.eb-br{display:inline}}
+.hero .grid2>div:first-child{container:herotext/inline-size}
+@container herotext (max-width:27em){.eb-sep{display:none}.eb-br{display:inline}}
 .btn.primary{background:var(--accent);color:var(--on-accent)}
 .btn.primary:hover{background:var(--accent-press)}
 .btn.secondary{background:transparent;color:var(--label);box-shadow:inset 0 0 0 2px var(--ring)}
@@ -161,7 +176,7 @@ main{container:page/inline-size}
 .hero{padding:3.5rem 0 3rem}
 .hero .grid2{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:3rem;align-items:center}
 .hero .eyebrow{margin-bottom:.9rem}
-.hero .btns .btn{flex:1 1 0;min-width:max-content} /* a wrapped button fills its line, so a stacked pair is always equal width */
+.hero .btns .btn{flex:1 1 0;min-width:min(100%,max-content)} /* a wrapped button fills its line, so a stacked pair is always equal width */
 .hero h1{font-size:3rem}
 @media (min-width:64rem){.hero h1{font-size:4.5rem}}
 @media (min-width:90rem){.hero h1{font-size:5.25rem}}
@@ -294,7 +309,7 @@ footer a:active{opacity:.6}
   <section class="band hero">
     <div class="wrap grid2">
       <div>
-        <p class="eyebrow">1310 State Avenue, <span class="nw">Kansas City, KS</span><span class="eb-sep"> • </span><br class="eb-br"><span class="nw">Est. 1975</span></p>
+        <p class="eyebrow">1310 State Avenue, <span class="nw">Kansas City, KS</span><span class="eb-sep"> · </span><br class="eb-br"><span class="nw">Est. 1975</span></p>
         <h1>Honest auto body care since 1975.</h1>
         <p class="lede">Dale straightens metal, lays down clean paint, and keeps KC cars moving.</p>
         <p class="status" data-status><i aria-hidden="true"></i><span class="st-t"><b>Open weekdays 10 AM – 6 PM</b></span></p>
@@ -475,6 +490,7 @@ footer a:active{opacity:.6}
   menu.addEventListener('click', e => { const a = e.target.closest('a'); if (!a) return; setMenu(false); const h = document.querySelector(a.getAttribute('href') + ' h2'); if (h) { h.tabIndex = -1; setTimeout(() => h.focus({ preventScroll: true }), 50); } });
   document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target)) setMenu(false); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { setMenu(false); mb.focus(); } });
+  mb.addEventListener('focusout', e => { if (!menu.hidden && !menu.contains(e.relatedTarget)) setMenu(false); });
   menu.addEventListener('focusout', e => { if (!menu.contains(e.relatedTarget) && e.relatedTarget !== mb) setMenu(false); });
 
   // Photo strip: swipe, or the on-screen arrows (every gesture has a button)
@@ -502,7 +518,7 @@ footer a:active{opacity:.6}
     if (a === next && next.disabled) prev.focus(); else if (a === prev && prev.disabled) next.focus(); // keep keyboard focus visible
   };
   strip.addEventListener('scroll', ends, { passive: true }); addEventListener('resize', ends); ends();
-  strip.addEventListener('keydown', e => { if (e.key === 'ArrowRight') { e.preventDefault(); next.click(); } if (e.key === 'ArrowLeft') { e.preventDefault(); prev.click(); } });
+  strip.addEventListener('keydown', e => { if (e.key === 'Home') { e.preventDefault(); strip.scrollTo({ left: 0, behavior: smooth }); } if (e.key === 'End') { e.preventDefault(); strip.scrollTo({ left: strip.scrollWidth, behavior: smooth }); } if (e.key === 'ArrowRight') { e.preventDefault(); next.click(); } if (e.key === 'ArrowLeft') { e.preventDefault(); prev.click(); } });
 
   // Phones: Call + Directions stay reachable once the top buttons scroll away
   const dock = document.querySelector('[data-dock]');
