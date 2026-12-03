@@ -509,12 +509,19 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 /* lien case: the step card comes right under the name and amount; the kind of lien and Open Job follow it */
 .lienmeta { display: grid; gap: 0; }
 .lienmeta > .small { margin: 0; }
-.grid.pair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: 12px; }
+.grid.pair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: 12px; align-items: start; }
+/* the sale date's error (and its Saved note) get their own full-width line under both fields */
+.fsaved { display: flex; gap: 6px; align-items: center; font-size: var(--t-callout); color: var(--label-2); font-weight: 500; }
+.fsaved svg { width: 1.1em; height: 1.1em; color: var(--green); flex: none; }
+.fsaved:empty { display: none; }
 .grid.pair input { padding-inline: 10px 8px; }
 .nextcard .salefields { display: grid; gap: 12px; }
 .nextcard .salesum { display: none; flex-wrap: wrap; align-items: center; column-gap: 12px; }
 .nextcard .salesum .linkbtn { margin-block: 0; }
 /* set by app.js only when the step's filled button would be under the tab bar on the first screen */
+.namehead .lcar { display: block; font-size: .72em; line-height: 1.25; font-weight: 600; color: var(--label-2); margin-top: 2px; }
+/* a short landscape screen is wide enough for the name and the car on one line (height is what's scarce there) */
+@media (max-height: 520px) and (orientation: landscape) { .namehead .lcar { display: inline; font: inherit; color: inherit; margin: 0; } .namehead .lcar::before { content: "\00a0· "; } }
 #main[data-view="lien"].lientight { gap: 16px; }
 #main[data-view="lien"].lientight > .head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 16px; }
 #main[data-view="lien"].lientight > .head > .title1, #main[data-view="lien"].lientight > .head .amountline .n { font-size: var(--t-title2); }
@@ -896,6 +903,22 @@ html.big .alert { width: min(24rem, 100%); }
 .toast.inline:has(.tacts):not(:has(.ok)) { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "tx x" "act act"; }
 .toast.inline .ok { align-self: start; margin-top: .55rem; }
 .toast.inline .tacts { justify-self: start; margin-inline-start: -8px; margin-top: -6px; }
+/* the message and its actions: separate grid cells normally; one flowing line in the compact strip */
+.toast .txw { display: contents; }
+/* compact strip, in a job's Next Step card: Undo follows the message on its line (only "Undo" shows; the rest is for
+   VoiceOver), so the card's filled button stays on the first screen. Its tap area keeps 44pt without making the line taller. */
+.nextcard > .toast.inline.cstrip, .nextcard > .toast.inline.cstrip:has(.tacts) { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "ok tx x"; }
+.nextcard > .toast.inline.cstrip:not(:has(.ok)), .nextcard > .toast.inline.cstrip:has(.tacts):not(:has(.ok)) { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "tx x"; }
+.toast.cstrip .txw { display: block; grid-area: tx; padding: 6px 0; min-width: 0; overflow-wrap: anywhere; }
+.toast.cstrip .tx { display: inline; padding: 0; }
+.toast.cstrip .tacts { display: inline; margin: 0; }
+.toast.cstrip .linkbtn { display: inline-flex; align-items: center; vertical-align: baseline; min-height: 2.75rem; margin-block: -.75rem; margin-inline: 0; padding-inline: 4px; white-space: nowrap; }
+.toast.cstrip .ulong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.toast.cstrip .ok { margin-top: .3rem; }
+.toast.cstrip.tshort .tnext { display: none; }
+/* while the strip shows at the top of the card, the card's "Next Step" label and help sentence step aside */
+#main > .nextcard.hasconf > p.eyebrow { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+#main > .nextcard.hasconf > .hint { display: none; }
 
 /* ---------- motion, print, short screens ---------- */
 @media (prefers-reduced-motion: reduce) {
