@@ -197,6 +197,22 @@ function firstBlockInView(main) {
   const navB = $("navbar").getBoundingClientRect().bottom;
   return [...main.children].find(c => c !== $("toast") && c.offsetParent && c.getBoundingClientRect().top >= navB - 1) || null;
 }
+// scrolled down, where an inline strip can go so it is seen: just above the highest block (or a card or row inside a
+// one-column group or list) whose top is in view with room for the whole strip under it
+function spotInView(main, band, h) {
+  const el = $("toast"); let best = null;
+  const oneCol = p => { if (p === main) return true; const cs = getComputedStyle(p); return cs.display === "block" || (cs.display === "grid" && cs.gridTemplateColumns.trim().split(/\s+/).length === 1); };
+  const walk = (parent, d) => {
+    if (d > 4 || !oneCol(parent) || parent.matches("a,button,label,summary,p,h1,h2,h3,.row,.jrow,.task,.toast,details:not([open])")) return;
+    for (const c of parent.children) {
+      if (c === el || !c.offsetParent || c.matches("summary")) continue;
+      const r = c.getBoundingClientRect(); if (!r.height || r.bottom <= band.top || r.top >= band.bottom) continue;
+      if (r.top >= band.top - 1 && r.top + h <= band.bottom + 1) { if (!best || r.top < best.top) best = { c, parent, top: r.top }; }
+      else if (r.top < band.top) walk(c, d + 1); // starts above the view: look inside it
+    }
+  };
+  walk(main, 0); return best;
+}
 // the visible part of the screen: between the nav bar and the tab bar (no tab bar on a computer)
 function viewBand(navB) {
   // (the bar is position: fixed, so it has no offsetParent even when shown: test its display and boxes instead)
@@ -245,15 +261,15 @@ function placeToast() {
     const navB = $("navbar").getBoundingClientRect().bottom;
     const putInline = (before, parent = main) => { el.classList.add("inline"); if (before) parent.insertBefore(el, before); else parent.appendChild(el); inline = true; };
     const head = main.querySelector(":scope > .pagehead, :scope > .head");
-    const afterHead = () => head && head.getBoundingClientRect().bottom > navB ? head.nextElementSibling : firstBlockInView(main);
     if (main.dataset.view === "job") { placeOnJob(main, putInline, navB); inline = true; }
     else {
       if (el.parentElement !== document.body) document.body.appendChild(el);
-      const tr = el.getBoundingClientRect(), gap = 8;
-      // it may not cover any button (a filled primary or a card's own button): then it goes inline under the title
-      const covers = [...main.querySelectorAll(".btn")].filter(b => b.offsetParent).map(b => b.getBoundingClientRect())
-        .some(r => r.bottom > tr.top - gap && r.top < tr.bottom + gap && r.right > tr.left && r.left < tr.right && r.bottom > navB);
-      if (covers) putInline(afterHead());
+      // every other screen (the five tab screens, a customer, a lien case, Help): the same inline card under the large
+      // title (or, scrolled down, above the first block in view), so a confirmation looks and sits the same everywhere
+      // and never covers a row or button. It floats over the bottom of the screen only when there is no spot in view
+      // to put it; the page's bottom padding grows by the bar's height then, so whatever it covers can be scrolled clear.
+      if (head && head.getBoundingClientRect().bottom > navB && head.nextElementSibling) putInline(head.nextElementSibling);
+      else { const sp = spotInView(main, viewBand(navB), el.offsetHeight + 8); if (sp) putInline(sp.c, sp.parent); }
     }
   }
   toastHash = location.hash;
@@ -857,9 +873,19 @@ async function flushQueue() {
     const live = doneItems.length === did && doneItems.every(i => i.live);
     const photos = doneItems.filter(i => i.type === "photo").length;
     if (live && photos === did) toast(photos === 1 ? "Photo added." : `${photos} photos added.`, null, { ok: true });
-    else if (!live) toast(did === 1 ? "Saved change uploaded." : `${did} saved changes uploaded.`, null, { ok: true });
+    else if (!live) toast(did === 1 && doneItems.length === 1 ? uploadedText(doneItems[0]) : `${did} saved changes uploaded.`, null, { ok: true });
   }
   else { await mergePending(); }
+}
+// what one change made offline was, once it's uploaded: "Luis's $200.00 payment uploaded."
+function uploadedText(it) {
+  const j = jobById(it.jobId || it.job?.id || it.row?.job_id);
+  const first = j ? (cust(j.customer_id)?.name || "").trim().split(/\s+/)[0] : (it.customer?.name || "").trim().split(/\s+/)[0];
+  if (it.type === "pay") return `${first ? first + "'s " : ""}${money(+it.row?.amount || 0)} payment uploaded.`;
+  if (it.type === "job") return `New job${first ? " for " + first : ""} uploaded.`;
+  if (it.type === "photo") return `Photo for ${j ? jobRef(j) : "the job"} uploaded.`;
+  if (it.type === "update" && j && it.row?.status && STAGE_LABEL[it.row.status]) return `Change to ${jobRef(j)} uploaded. It's now in ${STAGE_LABEL[it.row.status]}.`;
+  return j ? `Change to ${jobRef(j)} uploaded.` : "Saved change uploaded.";
 }
 async function uploadPhoto(jobId, blob, kind, pid) {
   const ext = /png/.test(blob.type) ? "png" : /webp/.test(blob.type) ? "webp" : /hei/.test(blob.type) ? "heic" : "jpg";
@@ -1135,14 +1161,15 @@ function buildTasks() {
       acts: [...(c?.phone ? [{ label: `Call ${c.name.split(" ")[0]}`, tel: c.phone, primary: true }] : []), { label: "Car's Here: Start Work", act: "stage-start", id: j.id }] });
     if (j.status === "done") T.push({ href: "job/" + j.id, rank: 15, cls: "", icon: "doc", t: `Invoice ${who}`, s: `${vehicleText(j)} · work done ${j.completed_on ? K.fmt(K.D(j.completed_on)) : ""}${+j.amount ? ` · ${money(j.amount)}` : " · no price entered yet"}`,
       acts: [{ label: "Create Invoice…", act: "stage-invoice", id: j.id }, { label: "Open Job", href: "job/" + j.id }] });
-    // an estimate nobody has sent yet is a to-do from day one; once its link is out, follow up 14 days after sending it
+    // an estimate nobody has sent yet is a to-do from day one; once it has gone out, follow up 14 days after sending it
     if (j.status === "estimate" && !j.approved_at) {
-      const link = activeLink(j); const first = c?.name ? c.name.split(" ")[0] : "";
+      const st = sendState(j); const first = c?.name ? c.name.split(" ")[0] : "";
       const age = daysSince(j.created_at?.slice(0, 10)) ?? 0;
-      if (!link) T.push({ href: "job/" + j.id, rank: 30, cls: "", icon: "share", t: first ? `Send ${first}'s estimate` : "Send the estimate", s: `${vehicleText(j)}${+j.amount ? " · " + money(j.amount) : " · no price yet"} · ${age === 0 ? "made today" : `made ${plural(age, "day")} ago`}, not sent yet`,
+      // a link that was made but not (as far as this device knows) sent stays a to-do, and says so honestly
+      if (st.k === "none" || st.k === "made") T.push({ href: "job/" + j.id, rank: 30, cls: "", icon: "share", t: first ? `Send ${first}'s estimate` : "Send the estimate", s: `${vehicleText(j)}${+j.amount ? " · " + money(j.amount) : " · no price yet"} · ${st.k === "made" ? "Link made, not opened yet. Send it if you haven't." : `${age === 0 ? "made today" : `made ${plural(age, "day")} ago`}, not sent yet`}`,
         acts: [{ label: "Send Estimate…", act: "cust-link", id: j.id, busy: "Opening…" }, { label: "Open Job", href: "job/" + j.id }] });
-      else { const sent = daysSince(localISO(link.created_at)) ?? 0;
-        if (sent >= 14) T.push({ href: "job/" + j.id, rank: 60, cls: "", t: `Follow up on ${who}'s estimate`, s: `${vehicleText(j)} · sent ${plural(sent, "day")} ago${link.viewed_at ? ", opened" : ", not opened yet"}`,
+      else { const sent = daysSince(localISO(st.k === "sent" ? st.at : st.link.created_at)) ?? 0;
+        if (sent >= 14) T.push({ href: "job/" + j.id, rank: 60, cls: "", t: `Follow up on ${who}'s estimate`, s: `${vehicleText(j)} · sent ${plural(sent, "day")} ago${st.k === "opened" ? ", opened" : ", not opened yet"}`,
           acts: [...(c?.phone ? [{ label: `Call ${first}`, tel: c.phone }] : []), { label: "Open Job", href: "job/" + j.id }] }); }
     }
   });
@@ -1206,10 +1233,11 @@ const JOB_GROUPS = [
 ];
 // an estimate's row: not sent yet → Send Estimate…; approved → Car's Here: Start Work; sent and waiting → nothing
 // extra (the row opens the job). Start Work has one name everywhere: Car's Here: Start Work.
-const estState = j => j.approved_at ? "approved" : activeLink(j) ? "sent" : "unsent";
-const EST_CHIP = { unsent: `<span class="chip wait">Not sent</span>`, sent: () => `<span class="chip up">${icon("clock")}Sent · waiting</span>`, approved: () => `<span class="chip done">${icon("check")}Approved</span>` };
-const estChip = j => { const k = estState(j); return k === "unsent" ? EST_CHIP.unsent : EST_CHIP[k](); };
-const ROW_EST_ACTION = { unsent: { label: "Send Estimate…", act: "cust-link", busy: "Opening…" }, approved: { label: "Car's Here: Start Work", act: "stage-start" }, sent: null };
+const estState = j => { if (j.approved_at) return "approved"; const k = sendState(j).k; return k === "none" ? "unsent" : k === "made" ? "made" : "sent"; };
+const EST_CHIP = { unsent: `<span class="chip wait">Not sent</span>`, made: `<span class="chip wait">Link made, not sent</span>`, sent: () => `<span class="chip up">${icon("clock")}Sent · waiting</span>`, approved: () => `<span class="chip done">${icon("check")}Approved</span>` };
+const estChip = j => { const k = estState(j); return typeof EST_CHIP[k] === "string" ? EST_CHIP[k] : EST_CHIP[k](); };
+const SEND_EST = { label: "Send Estimate…", act: "cust-link", busy: "Opening…" };
+const ROW_EST_ACTION = { unsent: SEND_EST, made: SEND_EST, approved: { label: "Car's Here: Start Work", act: "stage-start" }, sent: null };
 const CARD_ACTION = {
   in_progress: { label: "Mark Work Done…", act: "stage-done" },
   done: { label: "Create Invoice…", act: "stage-invoice" },
@@ -1249,16 +1277,39 @@ function renderJobs() {
 
 // what happened to the customer link, from data that already exists (link created_at and viewed_at)
 const activeLink = j => S.links.find(l => l.job_id === j.id && l.active);
+// Making the link (opening Send Estimate, or Preview) is not sending it. It counts as sent only once Text, Email or
+// Copy Message was tapped for that job on this device (kept here, per job and per document), or once the customer
+// opened the link. A link made with no such sign (on another device, or a sheet closed without sending) says so.
+const SENT_KEY = "dab.sent.v1";
+let sentMarks = {}; try { sentMarks = JSON.parse(localStorage.getItem(SENT_KEY) || "{}") || {}; } catch (e) { sentMarks = {}; }
+const sentDoc = j => j.status === "estimate" ? "estimate" : "invoice";
+function markSent(j, on = true) {
+  const k = sentDoc(j); const m = { ...(sentMarks[j.id] || {}) };
+  if (on) m[k] = new Date().toISOString(); else delete m[k];
+  if (Object.keys(m).length) sentMarks[j.id] = m; else delete sentMarks[j.id];
+  try { localStorage.setItem(SENT_KEY, JSON.stringify(sentMarks)); } catch (e) { /* storage blocked: it stays marked until the app reloads */ }
+}
+// "none": no link; "made": a link, but no sign it went out; "sent": sent from this device; "opened": the customer opened it
+function sendState(j) {
+  const l = activeLink(j); const k = sentDoc(j); const mark = sentMarks[j.id]?.[k];
+  // an invoice counts as opened only if the link was opened after the invoice date (before that it was the estimate)
+  if (l && l.viewed_at && (k === "estimate" || !j.invoiced_on || (localISO(l.viewed_at) || "") >= j.invoiced_on)) return { k: "opened", at: l.viewed_at, link: l };
+  if (mark && (l || k === "invoice")) return { k: "sent", at: mark, link: l };
+  if (l) return { k: "made", at: l.created_at, link: l };
+  return { k: "none" };
+}
+const wasSent = j => ["sent", "opened"].includes(sendState(j).k);
 const shortDay = x => { const d = new Date(x); if (Number.isNaN(+d)) return ""; return d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) }); };
 function linkStatus(j) {
-  const l = activeLink(j); if (!l) return null;
-  if (l.viewed_at) return { seen: true, text: `Opened by customer ${shortDay(l.viewed_at)}` };
-  return { seen: false, text: `Link made ${shortDay(l.created_at)} · Not opened yet` };
+  const st = sendState(j); if (!st.link) return null;
+  if (st.k === "opened") return { seen: true, text: `Opened by customer ${shortDay(st.at)}` };
+  if (st.k === "sent") return { seen: false, text: `Sent ${shortDay(st.at)} · Not opened yet` };
+  return { seen: false, text: "Link made, not opened yet. Send it if you haven't." };
 }
 const linkStatusHtml = j => { const ls = linkStatus(j); return ls ? `<div class="linkstat ${ls.seen ? "seen" : ""}">${icon(ls.seen ? "checkcircle" : "link")}<span>${esc(ls.text)}</span></div>` : ""; };
 function nextJobAction(j) {
-  // before a link exists nothing has been sent, so the step is sending it; after that, they're the ones who act
-  if (j.status === "estimate" && !j.approved_at) { const sent = activeLink(j); return { title: sent ? "Waiting on the customer" : "Send the Estimate", label: sent ? "Send Estimate Again…" : "Send Estimate…", act: "cust-link", busy: "Opening…", second: { label: "Car's Here: Start Work", act: "stage-start" }, help: sent ? "They can approve it from the link. When the car is here and you're starting on it, tap Car's Here: Start Work." : "Send the estimate so they can approve it. When the car is here and you're starting on it, tap Car's Here: Start Work." }; }
+  // until it has really gone out (see sendState), the step is sending it; after that, they're the ones who act
+  if (j.status === "estimate" && !j.approved_at) { const sent = wasSent(j); return { title: sent ? "Waiting on the customer" : "Send the estimate", label: sent ? "Send Estimate Again…" : "Send Estimate…", act: "cust-link", busy: "Opening…", second: { label: "Car's Here: Start Work", act: "stage-start" }, help: sent ? "They can approve it from the link. When the car is here and you're starting on it, tap Car's Here: Start Work." : "Send the estimate so they can approve it. When the car is here and you're starting on it, tap Car's Here: Start Work." }; }
   // approved: same advice as Today. Call them to bring it in, then Start Work once the car is here
   if (j.status === "estimate") { const c = cust(j.customer_id); return c?.phone
     ? { title: "Call them to bring it in", label: `Call ${c.name.split(" ")[0]}`, tel: c.phone, second: { label: "Car's Here: Start Work", act: "stage-start" }, help: "When the car is here, tap Car's Here: Start Work." }
@@ -1328,7 +1379,7 @@ function renderJob(id) {
   const v = j.vehicle || {}, p = j.property || {};
   const isEst = j.status === "estimate"; const kind = docKind(j);
   const billed = ["invoiced", "paid"].includes(j.status);
-  const amtLabel = !+j.amount ? "" : j.status === "paid" ? "Paid in full" : writtenOff(j) ? "Written off" : billed ? "Still owed" : isEst ? "Estimate" : "Price";
+  const amtLabel = !+j.amount ? "" : j.status === "paid" ? "Paid in full" : writtenOff(j) ? "Written off" : billed ? "Still owed" : isEst ? "Estimate total" : "Price";
   const amtVal = !+j.amount ? "No price yet" : j.status === "paid" ? money(j.amount) : billed ? money(balance(j)) : money(j.amount);
   const work = workText(j);
   // Send Estimate is already the Next Step's button; the list only offers what the Next Step doesn't
@@ -1353,7 +1404,7 @@ function renderJob(id) {
     <div class="twocol">
       <section class="group" aria-labelledby="moneyH"><h2 class="ghead" id="moneyH">Money</h2>
         <div class="box">
-          <dl class="kv"><dt>${isEst ? "Estimate" : "Price"}</dt><dd class="num">${+j.amount ? money(j.amount) : `<button class="linkbtn" type="button" data-act="edit-job" data-id="${j.id}">Add Price</button>`}</dd>
+          <dl class="kv"><dt>${isEst ? "Estimate total" : "Price"}</dt><dd class="num">${+j.amount ? money(j.amount) : `<button class="linkbtn" type="button" data-act="edit-job" data-id="${j.id}">Add Price</button>`}</dd>
             <dt>Paid</dt><dd class="num">${money(j.amount_paid)}</dd>${billed ? `<dt>Still owed</dt><dd class="num"><b>${money(balance(j))}</b></dd>` : ""}</dl>
           <div>${pays.length ? pays.map(pm => `<div class="pay ${pm.voided ? "void" : ""}"><div><b class="num">${money(pm.amount)}</b>${METHODS[pm.method] ? " · " + esc(METHODS[pm.method]) : ""}<div class="small">${esc([K.fmt(K.D(pm.paid_on)), payNote(pm), pm.voided ? "Voided" : ""].filter(Boolean).join(" · "))}</div></div>
             ${pm.voided ? "" : pm._pending ? `<span class="chip soon">${icon("clock")}Waiting to upload</span>` : `<button class="btn sm destructive" type="button" data-act="void-pay" data-id="${pm.id}">Void…</button>`}</div>`).join("") : `<div class="hint">No payments yet.</div>`}</div>
@@ -1740,10 +1791,10 @@ function stageInvoice(j) {
       <div class="field"><label class="req" for="siDate">Invoice date</label><input id="siDate" type="date" max="${todayISO()}" min="${esc(j.completed_on || "")}" value="${todayISO()}"></div></div>
     <div class="field"><span class="flabel">How are you giving it to them?</span>
       <div class="choices">
-        <button type="submit" class="choice" data-how="done" data-busy="Saving…"><b>Already Given to Them</b><span>Mark it as invoiced only</span></button>
-        <button type="submit" class="choice" data-how="print" data-busy="Saving…"><b>Print Invoice</b><span>Opens the invoice to print or hand over</span></button>
-        ${c.phone && coarse && navigator.onLine ? `<button type="submit" class="choice" data-how="text" data-busy="Saving…"><b>Text Invoice…</b><span>Next you check the message with the invoice link, then tap Text to send it to ${esc(c.phone)}</span></button>` : ""}
-        ${c.email && navigator.onLine ? `<button type="submit" class="choice" data-how="email" data-busy="${emailOff() ? "Opening Mail…" : "Sending…"}"><b>Email Invoice</b><span>${emailOff() ? `Opens Mail with the invoice, addressed to ${esc(c.email)}` : `To ${esc(c.email)}`}</span></button>` : ""}
+        <button type="submit" class="choice doit" data-how="done" data-busy="Saving…"><b>Already Given to Them</b><span>Mark it as invoiced only</span></button>
+        <button type="submit" class="choice doit" data-how="print" data-busy="Saving…"><b>Print Invoice</b><span>Opens the invoice to print or hand over</span></button>
+        ${c.phone && coarse && navigator.onLine ? `<button type="submit" class="choice doit" data-how="text" data-busy="Saving…"><b>Text Invoice…</b><span>Next you check the message with the invoice link, then tap Text to send it to ${esc(c.phone)}</span></button>` : ""}
+        ${c.email && navigator.onLine ? `<button type="submit" class="choice doit" data-how="email" data-busy="${emailOff() ? "Opening Mail…" : "Sending…"}"><b>Email Invoice</b><span>${emailOff() ? `Opens Mail with the invoice, addressed to ${esc(c.email)}` : `To ${esc(c.email)}`}</span></button>` : ""}
       </div></div>
     <div class="hint">The job moves to Invoiced and shows in Money Owed until it's paid.</div>
     <div class="modalfoot" data-keep><button class="btn" type="button" data-act="close">Cancel</button></div></div></form>`);
@@ -1768,7 +1819,7 @@ function stageInvoice(j) {
       const nj = jobById(j.id) || { ...j, ...row };
       if (how === "print") printHtml("Invoice - " + (c.name || ""), invoiceHtml(nj), INV_CSS, pw);
       if (how === "text") { if (!(await customerLink(nj, { onClose: flush }))) flush(); }
-      if (how === "email") emailOrMailto(c.email, `Your invoice from ${S.account.name}: ${vehicleText(nj)}`, invoiceText(nj));
+      if (how === "email") { markSent(nj); route(true); emailOrMailto(c.email, `Your invoice from ${S.account.name}: ${vehicleText(nj)}`, invoiceText(nj)); }
     });
   });
 }
@@ -2036,7 +2087,7 @@ async function customerLink(j, opts = {}) {
   openModal(`<div style="display:grid;gap:16px"><h2>Send ${word}</h2>
     <div class="hint">${isEst ? "They can see the estimate and photos, and tap Approve." : "They can see the work and what they still owe."} Only people with this link can open it.</div>
     <div class="field"><label for="lnkText">Message <span class="opt">(you can change it)</span></label><textarea class="copybox" id="lnkText">${esc(msg)}</textarea></div>
-    ${linkStatusHtml(j)}
+    ${hadLink ? linkStatusHtml(j) : ""}
     <div class="sendbtns">
       <div class="preview"><a class="linkbtn" href="${esc(url)}&amp;preview=1" target="_blank" rel="noopener" data-act="link-preview" data-id="${j.id}">${icon("eye")}Preview Customer Page</a><div class="hint">Opens the page your customer sees. Previewing doesn't count as them opening it.</div></div>
       ${sendButtons({ phone: canText && c.phone, email: c.email, attr: `data-act="link-send" data-id="${j.id}"`, how: "data-how" })}</div>
@@ -2069,6 +2120,8 @@ async function linkPreview(j, a) {
 }
 async function linkSend(how, j, btn) {
   const c = cust(j.customer_id) || {}; const text = plainText($("lnkText").value); modalDirty = false;
+  // tapping Text, Email or Copy Message is what counts as sending it (the job screen and Today change now)
+  if (["sms", "email", "copy"].includes(how)) { markSent(j); route(true); }
   if (how === "copy") { try { await navigator.clipboard.writeText(text); toast("Message copied. Paste it into a text or email.", null, { ok: true }); } catch { $("lnkText").select(); toast((coarse ? "Message selected. Tap Copy in the menu that appears." : "Message selected. Copy it with Ctrl+C or Command-C.")); } }
   if (how === "sms") location.href = `sms:${(c.phone || "").replace(/[^\d+]/g, "")}?&body=${encodeURIComponent(text)}`;
   if (how === "email") await busy(btn, () => emailOrMailto(c.email, `${j.status === "estimate" ? "Your estimate" : "Your invoice"} from ${S.account.name}`, text));
@@ -2077,7 +2130,7 @@ async function linkOff(j) {
   if (!(await confirmBox({ title: "Turn Off This Link?", body: "Anyone who has it won't be able to open it anymore. You can send a new link anytime.", ok: "Turn Off", danger: true }))) return;
   const { error } = await sb.from("shop_job_links").update({ active: false }).eq("job_id", j.id).eq("active", true);
   if (error) return toast(friendly(error));
-  await closeModal(true); await reload(); route(true); toast("Link turned off.");
+  markSent(j, false); await closeModal(true); await reload(); route(true); toast("Link turned off.");
 }
 
 // ---- help ----
@@ -2393,21 +2446,26 @@ function renderLien(id) {
   const all = guidedSteps(c);
   const st = n && n.date ? K.status(c, n) : null;
   const docLabel = k => K.docsFor(c).find(d => d.key === k)?.label || "Letter";
+  const saleSet = !!c.dates.saleDate && !!K.D(c.dates.saleDate); const earliestToday = earliestSale(c, todayISO()) || K.TODAY;
+  // the case's name and what's owed, then the step card, so the step's button is in sight on the first screen; the
+  // kind of lien (with its statute) and the Open Job link come right after the card
   $("main").innerHTML = `
-    <div class="head"><p class="eyebrow">${esc(K.TRACKS[c.track].label)} lien · ${esc(K.TRACKS[c.track].law)}${closed ? " · Closed" : ""}</p><h1 class="title1">${esc(lienLabel(l))}</h1>
-      <div class="amountline"><span class="n">${money(c.amount)}</span><span class="l">owed</span></div>
-      ${job ? `<div><a class="linkbtn" href="#job/${job.id}">${icon("car")}Open Job: ${esc(workText(job) || vehicleText(job))}</a></div>` : `<div class="small">Not linked to a job</div>`}</div>
+    <div class="head"><h1 class="title1 namehead">${lienHeadHtml(l)}</h1>
+      <div class="amountline"><span class="n">${money(c.amount)}</span><span class="l">owed</span></div></div>
     ${closed ? `<div class="nextcard good"><div class="title3">This case is closed</div><div class="hint">${job && job.status === "paid" ? "The customer paid in full. Print the release below and give it to them." : (l.data?.writtenOff ? "Written off: closed without payment. Tap Reopen Case to try collecting again." : job && balance(job) > 0 ? "This case closed when the invoice was paid. That payment was voided, so the invoice is owed again. Tap Reopen Case to keep going." : "Closed without payment.")}</div>${job && !(balance(job) > 0) ? "" : `<div class="row2"><button class="btn" type="button" data-act="reopen-lien" data-busy="Reopening…">Reopen Case</button></div>`}</div>`
-    : n ? `<div class="nextcard ${st && st.cls === "over" ? "urgent" : ""}"><p class="eyebrow">Step ${all.indexOf(all.find(s => s.key === n.key)) + 1} of ${all.length}</p><div class="title3">${esc(n.title)}</div>
+    : n ? `<div class="nextcard ${st && st.cls === "over" ? "urgent" : ""} ${lienSaleShown === l.id ? "showsale" : ""}"><p class="eyebrow">Step ${all.indexOf(all.find(s => s.key === n.key)) + 1} of ${all.length}</p><div class="title3">${esc(n.title)}</div>
         <div class="hint">${esc(n.detail)}${ui.help ? " " + esc(ui.help) : ""}</div>
         ${n.date ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="small date">Due ${esc(K.fmt(n.date))}</span> <span class="chip ${st.cls}">${esc(st.txt)}</span></div>` : ""}
-        ${n.key === "notice" && !closed ? `<div class="grid">${lfield(c, "dates.saleDate", "Sale date (prints on the letter)", { suffix: "-n", type: "date", min: K.iso(earliestSale(c, todayISO()) || K.TODAY), nomax: true })}${lfield(c, "saleTime", "Sale time", { suffix: "-n", type: "time" })}</div>
-        <div class="hint">If you mail the notice today, the earliest legal sale date is <b>${esc(K.fmt(earliestSale(c, todayISO()) || K.TODAY))}</b>.</div>` : ""}
+        ${n.key === "notice" && !closed ? `<div class="salesum">${saleSet ? `<span>Sale: <b>${esc(K.fmt(K.D(c.dates.saleDate)))} at ${esc(c.saleTime || "10:00 AM")}</b></span>` : ""}<button class="linkbtn" type="button" data-act="lien-sale-show">${saleSet ? "Change" : "Pick Sale Date"}</button></div>
+        <div class="salefields"><div class="grid pair">${lfield(c, "dates.saleDate", "Sale date", { suffix: "-n", type: "date", min: K.iso(earliestToday), nomax: true, req: true })}${lfield(c, "saleTime", "Sale time", { suffix: "-n", type: "time", opt: true })}</div>
+        <div class="hint">The sale date prints on the notice. If you mail it today, the earliest legal sale date is <b>${esc(K.fmt(earliestToday))}</b>.</div></div>` : ""}
         ${ui.doc && miss.length ? `<div class="notice bad"><div class="ni">${icon("exclam")}<b>Fill these in before sending letters:</b></div><div class="grid">${miss.map(m => lfield(c, m.path, m.label)).join("")}</div></div>` : ""}
-        <div class="row2">${ui.doc ? `<button class="btn" type="button" data-act="print-doc" data-doc="${ui.doc}">${icon("print")}Print ${esc(titleCase(docLabel(ui.doc).replace(/ \(.*\)$/, "")))}</button>` : ""}
-          <button class="btn primary big" type="button" data-act="step-done" data-step="${n.key}">${esc(ui.label)}</button>
+        <div class="row2"><button class="btn primary big" type="button" data-act="step-done" data-step="${n.key}">${esc(ui.label)}</button>
+          ${ui.doc ? `<button class="btn" type="button" data-act="print-doc" data-doc="${ui.doc}">${icon("print")}Print ${esc(titleCase(docLabel(ui.doc).replace(/ \(.*\)$/, "")))}</button>` : ""}
           ${ui.skip ? `<button class="btn" type="button" data-act="step-skip" data-step="${n.key}">${esc(ui.skip)}</button>` : ""}</div></div>`
     : `<div class="nextcard good"><div class="title3">Every step is done</div><div class="hint">When the money comes in, add the payment on the job and this case closes on its own. If you're not going to collect it, close it below.</div></div>`}
+    <div class="lienmeta"><p class="small">${esc(K.TRACKS[c.track].label)} lien · ${esc(K.TRACKS[c.track].law)}${closed ? " · Closed" : ""}</p>
+      ${job ? `<div><a class="linkbtn" href="#job/${job.id}">${icon("car")}Open Job: ${esc(workText(job) || vehicleText(job))}</a></div>` : `<div class="small">Not linked to a job</div>`}</div>
     <div class="cols">
       <section>${(() => {
         const allS = K.steps(c); const isSk = s => s.key === "extension" && c.done.extensionSkip;
@@ -2429,14 +2487,41 @@ function renderLien(id) {
     ${LEGAL}`;
   const stepKey = l.id + (n ? n.key : "");
   if (stepKey !== lastLienStep) { lastLienStep = stepKey; if (ui && ui.doc) currentDoc = ui.doc; else if (closed) currentDoc = "release"; }
-  renderDocs(); showSave();
+  renderDocs(); showSave(); fitLien(); fitLienLater();
 }
+// the case's name in its title: the owner's name never splits across lines ("Jerome / Watts") when it's short
+// enough to fit on one; a long one can still wrap
+let lienSaleShown = null; // the case whose folded sale date and time were opened (they stay open through redraws)
+function lienHeadHtml(l) {
+  const c = lienData(l); const name = c.owner.name || "Owner unknown";
+  const what = lienLabel(l).slice(lienLabel(l).indexOf("·\u00a0") + 2);
+  return `${esc(name.length <= 22 ? name.replace(/ /g, "\u00a0") : name)} ·\u00a0${esc(what)}`;
+}
+// the lien case's step card, like the job screen's: if its filled button would be under the tab bar on the first
+// screen, the screen tightens (smaller title, closer spacing); if it's still under, the sale date and time fold into
+// one line with Pick Sale Date (or Change), which opens them right there
+function fitLien() {
+  const main = $("main"); if (main.dataset.view !== "lien") return;
+  const card = main.querySelector(":scope > .nextcard"); const btn = card && card.querySelector(".row2 > .btn.primary");
+  main.classList.remove("lientight", "lienfold"); if (!btn) return;
+  const band = viewBand(0); const under = () => btn.getBoundingClientRect().bottom + window.scrollY > band.bottom;
+  if (!under()) return;
+  main.classList.add("lientight"); if (!under() || card.classList.contains("showsale")) return;
+  if (card.querySelector(".salefields")) main.classList.add("lienfold");
+}
+const fitLienNow = () => { if (parseHash().view === "lien" && !scrollY) fitLien(); };
+function fitLienLater() {
+  requestAnimationFrame(() => requestAnimationFrame(fitLienNow));
+  if (document.fonts && document.fonts.status !== "loaded") document.fonts.ready.then(fitLienNow);
+}
+{ let fl; const re = () => { clearTimeout(fl); fl = setTimeout(fitLienNow, 120); }; window.addEventListener("resize", re); window.addEventListener("orientationchange", re); }
 function lfield(c, path, label, opts = {}) {
   const id = "lf-" + path.replace(/\./g, "-") + (opts.suffix || ""); let v = get(c, path) ?? "";
   if (opts.type === "check") return `<div class="field check"><input type="checkbox" id="${id}" data-path="${path}" ${v ? "checked" : ""}><label for="${id}">${esc(label)}</label></div>`;
   if (opts.type === "textarea") return `<div class="field wide"><label for="${id}">${esc(label)}</label><textarea id="${id}" data-path="${path}" rows="2">${esc(v)}</textarea></div>`;
-  if (opts.type === "time") return `<div class="field"><label for="${id}">${esc(label)}</label><input id="${id}" data-path="${path}" type="time" step="900" value="${esc(to24(v))}"></div>`;
-  return `<div class="field ${opts.wide ? "wide" : ""}"><label for="${id}">${esc(label)}</label><input id="${id}" data-path="${path}" type="${opts.type || "text"}" value="${esc(v)}" ${opts.type === "date" && !opts.nomax ? `max="${todayISO()}"` : ""} ${opts.min ? `min="${esc(opts.min)}"` : ""}></div>`;
+  const lab = `<label for="${id}"${opts.req ? ' class="req"' : ""}>${esc(label)}${opts.opt ? ' <span class="opt">(optional)</span>' : ""}</label>`;
+  if (opts.type === "time") return `<div class="field">${lab}<input id="${id}" data-path="${path}" type="time" step="900" value="${esc(to24(v))}"></div>`;
+  return `<div class="field ${opts.wide ? "wide" : ""}">${lab}<input id="${id}" data-path="${path}" type="${opts.type || "text"}" value="${esc(v)}" ${opts.type === "date" && !opts.nomax ? `max="${todayISO()}"` : ""} ${opts.min ? `min="${esc(opts.min)}"` : ""}></div>`;
 }
 function factsForm(c, veh) {
   const f = (p, l, o = {}) => lfield(c, p, l, { ...o, suffix: "-f" });
@@ -2533,9 +2618,9 @@ function stepDone(key) {
     const haveSale = !!c.dates.saleDate && !!K.D(c.dates.saleDate);
     openModal(`<form id="snForm" novalidate><div style="display:grid;gap:18px"><h2>Notice of Sale</h2>
       <div class="hint">${haveSale ? "The notice tells the owner the sale date you picked on the case screen." : "The notice has to tell the owner the sale date, so pick both here."}</div>
-      <div class="grid"><div class="field"><label class="req" for="snMailed">Mailed on (certified)</label><input id="snMailed" type="date" max="${todayISO()}" value="${todayISO()}"></div>
+      <div class="grid"><div class="field"><label class="req" for="snMailed">Mailed certified on</label><input id="snMailed" type="date" max="${todayISO()}" value="${todayISO()}"></div>
         <div class="field" ${haveSale ? "hidden" : ""}><label class="req" for="snSale">Sale date</label><input id="snSale" type="date" value="${esc(c.dates.saleDate || "")}"></div>
-        <div class="field" ${haveSale ? "hidden" : ""}><label for="snTime">Sale time</label><input id="snTime" type="time" step="900" value="${esc(to24(c.saleTime || "10:00 AM"))}"></div></div>
+        <div class="field" ${haveSale ? "hidden" : ""}><label for="snTime">Sale time <span class="opt">(optional)</span></label><input id="snTime" type="time" step="900" value="${esc(to24(c.saleTime || "10:00 AM"))}"></div></div>
       ${haveSale ? `<div class="field" id="snSaleSum"><span class="flabel">Sale</span><div class="picked"><span class="pk-main"><span class="pk-name">${esc(K.fmt(K.D(c.dates.saleDate)))} at ${esc(c.saleTime || "10:00 AM")}</span><span class="pk-sub">Picked on the case screen</span></span><button class="linkbtn" type="button" id="snSaleChange" aria-label="Change sale date and time">Change</button></div></div>` : ""}
       <div class="hint" id="snHint"></div>
       <div class="modalfoot"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>`);
@@ -2782,7 +2867,7 @@ document.addEventListener("click", async e => {
     case "search": return openSearch();
     case "invoice": return j && invoiceModal(j);
     case "print-invoice": return j && printHtml(docKind(j) + " - " + (cust(j.customer_id)?.name || ""), invoiceHtml(j), INV_CSS);
-    case "email-invoice": { if (!j) return; const c = cust(j.customer_id); if (!c?.email) return; return busy(t, () => emailOrMailto(c.email, `${docKind(j)} from ${S.account.name}: ${vehicleText(j)}`, invoiceText(j))); }
+    case "email-invoice": { if (!j) return; const c = cust(j.customer_id); if (!c?.email) return; if (j.status === "invoiced") { markSent(j); route(true); } return busy(t, () => emailOrMailto(c.email, `${docKind(j)} from ${S.account.name}: ${vehicleText(j)}`, invoiceText(j))); }
     case "backup": return backup(id);
     case "install": if (deferredInstall) { deferredInstall.prompt(); deferredInstall = null; t.hidden = true; } return;
     case "aj-unpick": return ajUnpick();
@@ -2815,6 +2900,7 @@ document.addEventListener("click", async e => {
     case "edit-customer": return customerModal(cust(id));
     case "del-customer": return deleteCustomer(cust(id));
     case "step-done": return stepDone(t.dataset.step);
+    case "lien-sale-show": { const card = t.closest(".nextcard"); if (!card) return; lienSaleShown = currentLien?.id || null; card.classList.add("showsale"); $("main").classList.remove("lienfold"); const f = card.querySelector(".salefields input"); if (f) { try { f.focus({ preventScroll: true }); } catch (e2) { f.focus(); } } return; }
     case "lien-step": { go("lien/" + id); const key = t.dataset.step; let n = 0; const run = () => { if (currentLien && currentLien.id === id && $("main").dataset.view === "lien") stepDone(key); else if (n++ < 60) requestAnimationFrame(run); }; requestAnimationFrame(run); return; }
     case "step-undo": return stepUndo(t.dataset.step);
     case "step-skip": return stepSkip(t.dataset.step);
@@ -2837,7 +2923,8 @@ document.addEventListener("click", async e => {
       if (!(await confirmBox({ title: "Sign Out?", body: n ? `<b>${plural(n, "change")} on this device ${n === 1 ? "hasn't" : "haven't"} uploaded yet</b> and will be lost. Get online first if you can.` : "You'll need your email and password to sign back in.", ok: "Sign Out", danger: true }))) return;
       try { localStorage.setItem(LAST_EMAIL_KEY, S.user?.email || ""); } catch {}
       for (const it of queueCache) await IDB.del(it.qid).catch(() => {});
-      try { localStorage.removeItem(SNAP_KEY); localStorage.removeItem(ROUTE_KEY); localStorage.removeItem("dab.tabs.v1"); localStorage.removeItem(RECENT_KEY); localStorage.removeItem(DRAFT_KEY); } catch {}
+      try { localStorage.removeItem(SNAP_KEY); localStorage.removeItem(ROUTE_KEY); localStorage.removeItem("dab.tabs.v1"); localStorage.removeItem(RECENT_KEY); localStorage.removeItem(DRAFT_KEY); localStorage.removeItem(SENT_KEY); } catch {}
+      sentMarks = {};
       userSignedOut = true; await sb.auth.signOut(); return; }
   }
 });

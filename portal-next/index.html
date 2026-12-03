@@ -269,6 +269,9 @@ textarea.copybox { field-sizing: content; resize: none; overflow: hidden; width:
 .choice { border: 1px solid var(--sep); background: var(--bg-2); border-radius: var(--r-md); padding: 14px 16px; text-align: start; cursor: pointer; color: var(--label); display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 12px; align-items: center; min-height: 3.75rem; }
 .choice b { font-size: var(--t-body); } .choice span { font-size: var(--t-callout); color: var(--label-2); grid-column: 1; }
 .choice::after { content: ""; grid-column: 2; grid-row: 1 / span 2; width: .55rem; height: .55rem; border-right: 2px solid var(--label-3); border-bottom: 2px solid var(--label-3); transform: rotate(-45deg); }
+/* a choice that does its thing right away (Create Invoice's ways to hand it over) has no chevron; only one that
+   asks for more next ends in an ellipsis */
+.choice.doit { grid-template-columns: minmax(0,1fr); } .choice.doit::after { content: none; }
 .choice[aria-pressed]::after { width: 1.4rem; height: 1.4rem; border: 2px solid var(--border); border-radius: 50%; transform: none; }
 .choice[aria-pressed="true"] { border-color: var(--label); box-shadow: inset 0 0 0 1px var(--label); }
 .choice[aria-pressed="true"]::after { background: var(--navy) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/70% no-repeat; border-color: var(--navy); }
@@ -440,7 +443,11 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 .statusline > span { flex: 1 1 12rem; min-width: 0; }
 .statusline.bad { color: var(--red); }
 .statusline .linkbtn { margin-inline: 0; }
-.statusline progress { flex: 1 1 8rem; height: .5rem; accent-color: var(--accent); }
+/* the track is drawn (white with a 3:1 edge) so an upload at 0% still shows a bar to fill */
+.statusline progress { flex: 1 1 8rem; height: .625rem; -webkit-appearance: none; appearance: none; border: 1px solid var(--label-3); border-radius: 999px; background: var(--bg-2); overflow: hidden; color: var(--accent); }
+.statusline progress::-webkit-progress-bar { background: var(--bg-2); border-radius: 999px; }
+.statusline progress::-webkit-progress-value { background: var(--accent); border-radius: 999px; }
+.statusline progress::-moz-progress-bar { background: var(--accent); border-radius: 999px; }
 @media (min-width: 1024px) {
   .tabbar, .only-compact { display: none !important; }
   .shell { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); }
@@ -486,6 +493,23 @@ a[href^="tel:"]:not(.row):not(.btn) { white-space: nowrap; }
 .amountline.none { align-items: center; }
 .amountline.none .n { font-size: var(--t-title3); font-weight: 600; color: var(--label-2); }
 .head .placeholder { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; }
+/* a job's or lien case's title fills each line before wrapping (balance would split "Jerome Watts" in two) */
+.head > .title1 { text-wrap: pretty; }
+/* lien case: the step card comes right under the name and amount; the kind of lien and Open Job follow it */
+.lienmeta { display: grid; gap: 0; }
+.lienmeta > .small { margin: 0; }
+.grid.pair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: 12px; }
+.grid.pair input { padding-inline: 10px 8px; }
+.nextcard .salefields { display: grid; gap: 12px; }
+.nextcard .salesum { display: none; flex-wrap: wrap; align-items: center; column-gap: 12px; }
+.nextcard .salesum .linkbtn { margin-block: 0; }
+/* set by app.js only when the step's filled button would be under the tab bar on the first screen */
+#main[data-view="lien"].lientight { gap: 16px; }
+#main[data-view="lien"].lientight > .head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 16px; }
+#main[data-view="lien"].lientight > .head > .title1, #main[data-view="lien"].lientight > .head .amountline .n { font-size: var(--t-title2); }
+#main[data-view="lien"].lientight > .nextcard { gap: 8px; padding-block: 14px; }
+#main[data-view="lien"].lienfold > .nextcard:not(.showsale) .salefields { display: none; }
+#main[data-view="lien"].lienfold > .nextcard:not(.showsale) .salesum { display: flex; }
 .head .placeholder .linkbtn { margin-block: 0; }
 .bignum { font-size: 2.25rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; letter-spacing: -.01em; }
 .quick { display: flex; gap: 12px; flex-wrap: wrap; }
@@ -848,6 +872,7 @@ html.big .alert { width: min(24rem, 100%); }
    a calm status strip, not a dark floating bar. Nothing is covered and nothing moves under your finger. */
 .toast.inline { position: static; transform: none; left: auto; bottom: auto; width: auto; max-width: none; margin: 0; box-shadow: inset 0 0 0 1px var(--sep); background: var(--bg-2); color: var(--label); border-radius: var(--r-lg); padding: 4px 4px 4px 14px; font-size: var(--t-callout); }
 .nextcard > .toast.inline { background: var(--bg); box-shadow: none; border-radius: var(--r-md); }
+.list > .toast.inline { background: var(--bg); box-shadow: none; border-radius: 0; margin: 0; }
 .nextcard.good > .toast.inline { background: var(--bg-2); }
 .toast.inline .ok { background: var(--green); color: var(--bg-2); }
 .toast.inline .linkbtn { color: var(--link); text-decoration: none; font-size: var(--t-callout); }

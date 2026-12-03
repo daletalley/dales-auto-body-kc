@@ -100,12 +100,13 @@ input[aria-invalid="true"], input[aria-invalid="true"]:focus { border-color: var
 .small { font-size: 1rem; color: var(--muted); }
 .terms { font-size: 1.0625rem; color: var(--text); }
 a { color: var(--link); }
-.previewbar { background: var(--panel); border: 2px dashed var(--line-btn); border-radius: 12px; padding: 10px 14px; font-weight: 600; }
+.previewbar { background: var(--panel); border: 2px dashed var(--line-btn); border-radius: 12px; padding: 12px 14px; font-weight: 600; display: grid; gap: 10px; }
+.previewbar p { margin: 0; }
 </style>
 </head>
 <body>
 <main class="wrap">
-  <div class="previewbar noprint" id="previewBar" role="note" hidden>Preview: this is the page your customer sees. Buttons here don't send anything.</div>
+  <div class="previewbar noprint" id="previewBar" hidden><button class="btn line" type="button" id="pvClose">Close Preview</button><p role="note" id="pvNote" hidden>Preview: this is the page your customer sees. Buttons here don't send anything.</p></div>
   <div class="brand"><div class="sub">Family owned since 1975</div><div class="name" id="shopName">DALE'S AUTO BODY</div></div>
   <div id="loading" class="card" role="status">Loading your estimate…</div>
   <div id="problem" class="card" hidden>
@@ -166,9 +167,19 @@ a { color: var(--link); }
   // the shop's Preview Customer Page: the app leaves what this page would show on this device, so a preview never asks
   // the server (which would count it as the customer opening the link)
   const preview = (() => { if (new URLSearchParams(location.search).get("preview") !== "1") return null; try { const d = JSON.parse(localStorage.getItem("dab.preview." + t) || "null"); return d && d.job ? d : null; } catch (e) { return null; } })();
+  // opened from the shop app's Preview Customer Page (a new tab or window): a way back to the app, always at the top
+  const fromShop = new URLSearchParams(location.search).get("preview") === "1";
+  if (fromShop) {
+    $("previewBar").hidden = false;
+    $("pvClose").addEventListener("click", () => {
+      try { window.close(); } catch (e) { /* not allowed */ }
+      // a tab the browser won't let a page close: go back to where it came from (or to the app)
+      setTimeout(() => { if (!window.closed) { if (history.length > 1) history.back(); else location.href = "./"; } }, 250);
+    });
+  }
   async function load() {
     if (!/^[a-f0-9]{48}$/.test(t)) return fail("This link isn't complete. Part of it may have been cut off.");
-    if (preview && !justApproved) { $("previewBar").hidden = false; return render(preview); }
+    if (preview && !justApproved) { $("pvNote").hidden = false; return render(preview); }
     let r;
     try { r = await fetch(FN + "?t=" + t, { headers: { apikey: KEY, Authorization: "Bearer " + KEY } }); }
     catch { return fail("Couldn't connect. Check your internet, then refresh this page."); }
