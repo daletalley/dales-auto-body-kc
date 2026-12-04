@@ -18,6 +18,10 @@ const daysSince = iso => { const d = K.D(iso); return d ? Math.round((K.TODAY - 
 // a stored timestamp as this device's calendar day (yyyy-mm-dd), for day counts
 const localISO = x => { const d = new Date(x); return Number.isNaN(+d) ? null : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+// layout re-checks run only when the screen's WIDTH changes (turning the phone, resizing a window). On iPhone, Safari's
+// address bar shrinks and grows while you scroll, which fires "resize" with only the height changed; re-fitting then
+// made the job and lien screens jump between their full and compact layouts mid-scroll, worst with Larger Text on.
+const onWidthChange = fn => { let w = innerWidth; const h = () => { if (innerWidth === w) return; w = innerWidth; fn(); }; window.addEventListener("resize", h); window.addEventListener("orientationchange", () => setTimeout(h, 60)); };
 
 // ================= validation =================
 function parseMoney(v) {
@@ -489,7 +493,7 @@ function growBox(t) {
 }
 const growAll = () => document.querySelectorAll("#modal textarea.copybox").forEach(growBox);
 $("modal").addEventListener("input", e => { if (e.target.matches("textarea.copybox")) growBox(e.target); });
-window.addEventListener("resize", () => requestAnimationFrame(growAll));
+onWidthChange(() => requestAnimationFrame(growAll));
 $("modal").addEventListener("keydown", e => trapFocus($("modal"), e));
 $("overlay").addEventListener("mousedown", e => { if (e.target.id === "overlay") closeModal(); });
 
@@ -1406,7 +1410,7 @@ const kvObs = typeof ResizeObserver === "function" ? new ResizeObserver(es => es
 function fitAllKv(root = document) {
   root.querySelectorAll(".kv").forEach(dl => { kvW.set(dl, kvKey(dl)); fitKv(dl); if (kvObs) kvObs.observe(dl); });
 }
-window.addEventListener("resize", () => requestAnimationFrame(() => fitAllKv()));
+onWidthChange(() => requestAnimationFrame(() => fitAllKv()));
 function renderJob(id) {
   const j = jobById(id);
   if (!j) { $("main").innerHTML = `<div class="allclear"><div class="ok"><span>This job isn't here anymore.</span></div><div class="hint">It may have been deleted on another device.</div><a class="btn" href="#jobs">Show All Jobs</a></div>`; return; }
@@ -1499,7 +1503,7 @@ function fitTrackLater() {
   requestAnimationFrame(() => requestAnimationFrame(fitTrackJob));
   if (document.fonts && document.fonts.status !== "loaded") document.fonts.ready.then(fitTrackJob);
 }
-{ let ft; const re = () => { clearTimeout(ft); ft = setTimeout(() => { if (parseHash().view === "job") fitTrack(); }, 120); }; window.addEventListener("resize", re); window.addEventListener("orientationchange", re); }
+{ let ft; onWidthChange(() => { clearTimeout(ft); ft = setTimeout(fitTrackJob, 120); }); }
 
 // ---- add a job: one simple sheet; what you type is kept as a draft until you save or discard it ----
 const WORK_CHIPS = ["Collision repair", "Paint", "Dent repair", "Bumper", "Rust repair", "Frame", "Upholstery", "Interior"];
@@ -2659,7 +2663,7 @@ function fitLienLater() {
   requestAnimationFrame(() => requestAnimationFrame(fitLienNow));
   if (document.fonts && document.fonts.status !== "loaded") document.fonts.ready.then(fitLienNow);
 }
-{ let fl; const re = () => { clearTimeout(fl); fl = setTimeout(fitLienNow, 120); }; window.addEventListener("resize", re); window.addEventListener("orientationchange", re); }
+{ let fl; onWidthChange(() => { clearTimeout(fl); fl = setTimeout(fitLienNow, 120); }); }
 // a date on the case changed (the sale date and time on the card, or one in Case Details): redraw the step card's due
 // date, countdown and instruction, and the steps list, right away. The sale date and time fields themselves stay as
 // they are, so the cursor, focus and scroll position don't move.
@@ -3047,7 +3051,13 @@ document.addEventListener("click", async e => {
     case "link-preview": e.preventDefault(); return j && linkPreview(j, t);
     case "print-help": return printText("Shop Portal help", "DALE'S AUTO BODY · SHOP PORTAL\nHow to use it\n\n" + HELP.map(([a, b], i) => `${i + 1}. ${a.toUpperCase()}\n   ${b}`).join("\n\n") + "\n\nWebsite: daleskc.com/portal");
     case "big-text": { const on = !document.documentElement.classList.contains("big"); setBig(on); if (!$("overlay").hidden) await closeModal(true); const fromToday = parseHash().view === "home"; route(!fromToday); if (fromToday) window.scrollTo(0, 0); toast(on ? "Larger Text is on." : "Larger Text is off.", on ? { label: "Undo", run: () => { setBig(false); route(true); toast("Larger Text is off.", null, { ok: true }); } } : null, { ok: true }); return; }
-    case "text-size": { setBig(t.type === "checkbox" ? t.checked : id === "big"); route(true); const sw = $("bigSw"); if (sw) sw.focus(); return; }
+    case "text-size": {
+      // the switch stays under the finger: the page grows or shrinks around it instead of it jumping away
+      const row0 = $("bigSw")?.closest(".row"); const y0 = row0 ? row0.getBoundingClientRect().top : null;
+      setBig(t.type === "checkbox" ? t.checked : id === "big"); route(true);
+      const sw = $("bigSw"); const row1 = sw?.closest(".row");
+      if (row1 && y0 != null) window.scrollBy({ top: row1.getBoundingClientRect().top - y0, behavior: "instant" });
+      if (sw) sw.focus({ preventScroll: true }); return; }
     case "tip-off": { tipOff = true; try { localStorage.setItem("dab.tipoff", "1"); } catch (e2) { /* private mode */ } route(true); return; }
     case "all-tasks": showAllTasks = !showAllTasks; return route(true);
     case "search": return openSearch();
@@ -3215,7 +3225,7 @@ keepTokens(document.body);
 try { if (localStorage.getItem("dab.big")) document.documentElement.classList.add("big"); } catch (e) { /* private mode */ }
 measureRoot();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "visible") return; const was = sysRoot; measureRoot(); if (was !== sysRoot && !$("appView").hidden && $("overlay").hidden && $("main").dataset.view === "home") route(true); });
-{ let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(measureRoot, 150); }); }
+{ let rt; onWidthChange(() => { clearTimeout(rt); rt = setTimeout(measureRoot, 150); }); }
 // ================= start =================
 function showReset() { recovering = true; showOnly("authView"); setAuthMode("reset"); }
 sb.auth.onAuthStateChange((ev, session) => {
