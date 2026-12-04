@@ -947,8 +947,10 @@ html.big .alert { width: min(24rem, 100%); }
   .modal { width: min(40rem, calc(env(viewport-segment-width 1 0) - 32px)); height: auto !important; border-radius: var(--r-xl) !important; }
 }
 </style>
+<style>.demo-bar{position:sticky;top:0;z-index:30;height:30px;display:flex;align-items:center;justify-content:center;gap:10px;padding:0 12px;background:#0d1c2a;color:#fff;font:600 13px/1 system-ui,-apple-system,sans-serif;letter-spacing:.01em}.demo-bar a{color:#ffb38f;text-decoration:underline;text-underline-offset:2px;padding:8px 0}.navbar{top:30px}@media (min-width:1024px){.side{top:30px;height:calc(100vh - 30px)}}@media print{.demo-bar{display:none}}</style>
 </head>
 <body>
+<div class="demo-bar" role="note">Demo with sample data<a href="./?reset=1">Start Over</a></div>
 <div id="authView" class="authwrap" hidden>
   <form class="auth" id="authForm" novalidate>
     <div class="logo"><span class="name">DALE'S AUTO BODY</span><span class="sub">Shop Portal</span></div>
